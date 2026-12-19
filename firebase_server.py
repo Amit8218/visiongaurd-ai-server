@@ -104,6 +104,8 @@ class FirebaseCloudManager:
         self.init_error = None
         self.storage_bucket = None
         self.firestore_db = None
+        self.recent_alerts_cache = []
+        self.snapshot_mem_cache = {}
         self._init_firebase()
 
     def _init_firebase(self):
@@ -159,10 +161,17 @@ class FirebaseCloudManager:
 
     def upload_snapshot(self, photo_bytes, filename):
         """
-        Uploads JPEG buffer to Firebase Cloud Storage and returns public URL
+        Uploads JPEG buffer to Firebase Cloud Storage and returns public URL.
+        Always caches locally so /snapshots/<filename> works even if Storage bucket is disabled.
         """
+        if photo_bytes:
+            self.snapshot_mem_cache[filename] = photo_bytes
+            if len(self.snapshot_mem_cache) > 50:
+                oldest = next(iter(self.snapshot_mem_cache))
+                del self.snapshot_mem_cache[oldest]
+
         if not self.initialized or not self.storage_bucket:
-            return f"https://storage.googleapis.com/{self.bucket_name}/snapshots/{filename}?simulated=true"
+            return f"/snapshots/{filename}"
 
         try:
             blob = self.storage_bucket.blob(f"snapshots/{filename}")
@@ -171,30 +180,38 @@ class FirebaseCloudManager:
             return blob.public_url
         except Exception as e:
             print(f"[FIREBASE STORAGE ERROR] {e}")
-            return f"https://storage.googleapis.com/{self.bucket_name}/snapshots/{filename}"
+            return f"/snapshots/{filename}"
 
     def save_firestore_record(self, alert_id, metadata, snapshot_url):
         """
-        Writes detection record to Cloud Firestore
+        Writes detection record to Cloud Firestore and local in-memory cache.
         """
+        raw_dev = metadata.get("device_id", "Unit 1")
+        dev_id = "Unit 1" if (not raw_dev or "esp32" in str(raw_dev).lower()) else raw_dev
+        numeric_id = int(time.time() * 1000)
+        created_iso = datetime.utcnow().isoformat() + "Z"
+
+        clean_record = {
+            "id": numeric_id,
+            "alert_id": alert_id,
+            "device_id": dev_id,
+            "label": metadata.get("label", "TARGET").upper(),
+            "confidence": float(metadata.get("confidence", 0.90)),
+            "vision_mode": metadata.get("vision_mode", "DAY").upper(),
+            "snapshot_url": snapshot_url,
+            "created_at": created_iso,
+        }
+        self.recent_alerts_cache.insert(0, clean_record)
+        self.recent_alerts_cache = self.recent_alerts_cache[:50]
+
         if not self.initialized or not self.firestore_db:
             return alert_id
 
         try:
             from firebase_admin import firestore
-            raw_dev = metadata.get("device_id", "Unit 1")
-            dev_id = "Unit 1" if (not raw_dev or "esp32" in str(raw_dev).lower()) else raw_dev
             doc_ref = self.firestore_db.collection(self.collection_name).document(alert_id)
-            doc_data = {
-                "alert_id": alert_id,
-                "device_id": dev_id,
-                "label": metadata.get("label", "TARGET").upper(),
-                "confidence": float(metadata.get("confidence", 0.90)),
-                "vision_mode": metadata.get("vision_mode", "DAY").upper(),
-                "snapshot_url": snapshot_url,
-                "created_at": datetime.utcnow().isoformat() + "Z",
-                "timestamp": firestore.SERVER_TIMESTAMP
-            }
+            doc_data = dict(clean_record)
+            doc_data["timestamp"] = firestore.SERVER_TIMESTAMP
             doc_ref.set(doc_data)
             return doc_ref.id
         except Exception as e:
@@ -562,22 +579,29 @@ class FirebaseCloudManager:
 
     def get_recent_alerts(self, limit=50):
         """
-        Queries Firestore for latest alerts
+        Queries Firestore for latest alerts (JSON-safe), falling back to recent_alerts_cache.
         """
-        if not self.initialized or not self.firestore_db:
-            return []
+        if self.initialized and self.firestore_db:
+            try:
+                from firebase_admin import firestore
+                docs = self.firestore_db.collection(self.collection_name)\
+                    .order_by("created_at", direction=firestore.Query.DESCENDING)\
+                    .limit(limit)\
+                    .stream()
 
-        try:
-            from firebase_admin import firestore
-            docs = self.firestore_db.collection(self.collection_name)\
-                .order_by("created_at", direction=firestore.Query.DESCENDING)\
-                .limit(limit)\
-                .stream()
+                results = []
+                for idx, d in enumerate(docs):
+                    item = d.to_dict() or {}
+                    item.pop("timestamp", None)
+                    if "id" not in item:
+                        item["id"] = int(time.time() * 1000) - idx
+                    results.append(item)
+                if results:
+                    return results
+            except Exception as e:
+                print(f"[FIRESTORE QUERY ERROR] {e}")
 
-            return [d.to_dict() for d in docs]
-        except Exception as e:
-            print(f"[FIRESTORE QUERY ERROR] {e}")
-            return []
+        return self.recent_alerts_cache[:limit]
 
 # ==============================================================================
 # HTTP INGESTION SERVER (Receives from ESP32-S3)
@@ -639,6 +663,27 @@ class FirebaseEdgeAIHandler(http.server.BaseHTTPRequestHandler):
                 "alerts": alerts
             }
             self._send_json(200, resp)
+            return
+
+        if self.path.startswith("/snapshots/"):
+            fname = os.path.basename(urlparse(self.path).path)
+            img_bytes = self.server.firebase.snapshot_mem_cache.get(fname)
+            if not img_bytes:
+                b_dir = self.server.config.get("server", {}).get("local_backup_dir", "saved_snapshots")
+                local_path = os.path.join(b_dir, fname)
+                if os.path.exists(local_path):
+                    with open(local_path, "rb") as f:
+                        img_bytes = f.read()
+            if img_bytes:
+                self.send_response(200)
+                self.send_cors_headers()
+                self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Content-Length", str(len(img_bytes)))
+                self.end_headers()
+                self.wfile.write(img_bytes)
+            else:
+                self.send_response(404)
+                self.end_headers()
             return
 
         if self.path.startswith("/api/v1/device/config"):
