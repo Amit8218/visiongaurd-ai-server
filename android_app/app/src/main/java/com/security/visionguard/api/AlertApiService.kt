@@ -31,7 +31,7 @@ data class DeviceConfig(
     val night_start: String = "18:30",
     val night_end: String = "06:00",
     val ldr_dark_high: Boolean = true,
-    val night_cam_ip: String = "192.168.31.151",
+    val night_cam_ip: String = "192.168.4.2",
     val threshold: Int = 40,
     val wifi_ssid: String = "",
     val wifi_password: String = "",

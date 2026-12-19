@@ -51,7 +51,7 @@ struct AlertPayload {
 
 // External Separate ESP32-CAM Module for Night Vision
 #define ENABLE_EXTERNAL_NIGHT_CAM  true               // true = Night Vision switches to separate ESP32-CAM over Wi-Fi
-#define NIGHT_CAM_IP               "192.168.31.151"   // Default IP of your separate Night-Vision ESP32-CAM
+#define NIGHT_CAM_IP               "192.168.4.2"      // First client on ESP32-S3 SoftAP ('ESP32-AI-Vision')
 #define NIGHT_CAM_CAPTURE_PATH     "/capture"         // Standard CameraWebServer JPEG capture endpoint (port 80)
 #define IR_ILLUMINATOR_PIN         -1                 // Optional GPIO to switch IR Illuminator ON in Night mode (-1 to disable)
 #define LDR_SENSOR_PIN             3                  // Digital LDR light sensor input pin (GPIO 3, safe from camera/PSRAM)

@@ -99,10 +99,11 @@ static void applyNewWifiCredentials(const String& newSsid, const String& newPass
     g_wifi_prefs.end();
 
     DUAL_PRINTF("[WIFI] Saved new Wi-Fi '%s' to NVS! Reconnecting...\n", g_wifi_ssid.c_str());
-    WiFi.disconnect(true);
+    WiFi.disconnect(false);
     delay(200);
-    WiFi.mode(WIFI_STA);
+    WiFi.mode(WIFI_AP_STA);
     WiFi.begin(g_wifi_ssid.c_str(), g_wifi_pass.c_str());
+    WiFi.softAP(AP_SSID, AP_PASSWORD);
 }
 
 // ==============================================================================
@@ -795,7 +796,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
           <div class="slider-row">
             <label>Night ESP-CAM IP:</label>
             <div style="display: flex; gap: 6px; flex: 1;">
-              <input type="text" id="nightCamIpInput" value="" placeholder="192.168.31.151" style="flex: 1; padding: 5px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.18); background: rgba(15,23,42,0.85); color: #e2e8f0; font-size: 0.78rem;">
+              <input type="text" id="nightCamIpInput" value="" placeholder="192.168.4.2" style="flex: 1; padding: 5px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.18); background: rgba(15,23,42,0.85); color: #e2e8f0; font-size: 0.78rem;">
               <button class="btn btn-sm" onclick="saveNightCamIp()">Save IP</button>
             </div>
             <span id="nightCamStatus" class="slider-val">External IR</span>
@@ -3343,7 +3344,7 @@ void setup() {
 
         bool sta_connected = false;
         if (g_wifi_ssid.length() > 0) {
-            WiFi.mode(WIFI_STA);
+            WiFi.mode(WIFI_AP_STA);
             WiFi.setHostname("esp32-cam");
             WiFi.setSleep(false); // Disable modem sleep to prevent packet drops and timeouts
 
@@ -3368,10 +3369,11 @@ void setup() {
                 sta_connected = true;
                 WiFi.setSleep(false); // Re-assert sleep off once connected
             } else {
-                DUAL_PRINTLN("[WIFI] Router connection timed out. Starting fallback SoftAP Hotspot...");
-                WiFi.mode(WIFI_AP_STA);
-                WiFi.softAP(AP_SSID, AP_PASSWORD);
+                DUAL_PRINTLN("[WIFI] Router connection timed out. Running in SoftAP Hotspot mode...");
             }
+            WiFi.softAP(AP_SSID, AP_PASSWORD);
+            DUAL_PRINTF("[WIFI] SoftAP Hotspot Active: SSID='%s' | IP=%s (Night-CAM connects here)\n",
+                        AP_SSID, WiFi.softAPIP().toString().c_str());
         } else {
             WiFi.mode(WIFI_AP);
             WiFi.softAP(AP_SSID, AP_PASSWORD);

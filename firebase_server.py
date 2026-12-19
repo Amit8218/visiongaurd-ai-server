@@ -367,7 +367,7 @@ class FirebaseCloudManager:
             "night_start": "18:30",
             "night_end": "06:00",
             "ldr_dark_high": True,
-            "night_cam_ip": "192.168.31.151",
+            "night_cam_ip": "192.168.4.2",
             "threshold": 40,
             "wifi_ssid": "",
             "wifi_password": "",

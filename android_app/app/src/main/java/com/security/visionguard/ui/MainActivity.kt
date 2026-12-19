@@ -443,7 +443,7 @@ class MainActivity : AppCompatActivity() {
                 val manualVis = if (rbManualNight.isChecked) "night" else "day"
                 val nightStart = etNightStart.text?.toString()?.trim()?.ifBlank { "18:30" } ?: "18:30"
                 val nightEnd = etNightEnd.text?.toString()?.trim()?.ifBlank { "06:00" } ?: "06:00"
-                val nightIp = etNightCamIp.text?.toString()?.trim()?.ifBlank { "192.168.31.151" } ?: "192.168.31.151"
+                val nightIp = etNightCamIp.text?.toString()?.trim()?.ifBlank { "192.168.4.2" } ?: "192.168.4.2"
                 val thresh = (etThreshold.text?.toString()?.toIntOrNull() ?: 40).coerceIn(20, 90)
                 val wifiSsid = etWifiSsid.text?.toString()?.trim() ?: ""
                 val wifiPass = etWifiPass.text?.toString()?.trim() ?: ""
