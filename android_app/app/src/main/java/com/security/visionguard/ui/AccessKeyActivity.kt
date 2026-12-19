@@ -93,6 +93,7 @@ class AccessKeyActivity : AppCompatActivity() {
                 if (resp.success && resp.authorized) {
                     prefs.accessKey = key
                     prefs.userLabel = resp.label.ifBlank { "Authorized User" }
+                    prefs.userRole = resp.role.ifBlank { "user" }
                     prefs.isAuthorized = true
                     Toast.makeText(
                         this@AccessKeyActivity,

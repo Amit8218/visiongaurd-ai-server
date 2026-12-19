@@ -75,6 +75,8 @@ static String g_manual_vision = "day";
 static String g_night_start_hhmm = "18:30";
 static String g_night_end_hhmm = "06:00";
 static bool g_ldr_dark_high = true;
+static int g_ldr_samples = 50;
+static int g_ldr_threshold = 2000;
 static String g_server_time_hhmm = "";
 static int g_remote_cfg_version = -1;
 static String g_backend_host = "";
@@ -3259,6 +3261,8 @@ void setup() {
     pinMode(0, INPUT_PULLUP);
 #if defined(LDR_SENSOR_PIN) && (LDR_SENSOR_PIN >= 0)
     pinMode(LDR_SENSOR_PIN, INPUT);
+    analogReadResolution(12);
+    analogSetPinAttenuation(LDR_SENSOR_PIN, ADC_11db);
 #endif
     parseBackendUrl(BACKEND_SERVER_URL, g_backend_host, g_backend_port, g_backend_alerts_path);
     g_backend_is_https = String(BACKEND_SERVER_URL).startsWith("https://");
@@ -3535,6 +3539,8 @@ static void syncRemoteDeviceConfig() {
     String newWifiSsid = extractJsonString(payload, "wifi_ssid");
     String newWifiPass = extractJsonString(payload, "wifi_password");
     String ldrStr = extractJsonValue(payload, "ldr_dark_high");
+    String ldrSamplesStr = extractJsonValue(payload, "ldr_samples");
+    String ldrThreshStr = extractJsonValue(payload, "ldr_threshold");
     String threshStr = extractJsonValue(payload, "threshold");
     int ver = extractJsonValue(payload, "version").toInt();
 
@@ -3548,6 +3554,14 @@ static void syncRemoteDeviceConfig() {
     if (ver > 0 && ver != g_remote_cfg_version) {
         g_remote_cfg_version = ver;
         if (nightIp.length() >= 7) g_night_cam_ip = nightIp;
+        if (ldrSamplesStr.length() > 0) {
+            int ls = ldrSamplesStr.toInt();
+            if (ls >= 5 && ls <= 200) g_ldr_samples = ls;
+        }
+        if (ldrThreshStr.length() > 0) {
+            int lt = ldrThreshStr.toInt();
+            if (lt >= 100 && lt <= 4000) g_ldr_threshold = lt;
+        }
         if (threshStr.length() > 0) {
             float tv = threshStr.toFloat() / 100.0f;
             if (tv >= 0.20f && tv <= 0.90f) g_confidence_threshold_user = tv;
@@ -3595,14 +3609,22 @@ void loop() {
     }
 
 #if defined(LDR_SENSOR_PIN) && (LDR_SENSOR_PIN >= 0)
-    // LDR Sensor-Triggered Mode (3-second stability debounce)
+    // Analog 12-bit LDR Sensor-Triggered Mode (averaged over g_ldr_samples with stability debounce)
     static uint32_t s_last_ldr_check = 0;
     static int s_ldr_confirm_count = 0;
     static int s_ldr_pending_mode = -1;
-    if (g_switch_mode == "ldr" && (millis() - s_last_ldr_check > 1000)) {
+    if (g_switch_mode == "ldr" && (millis() - s_last_ldr_check > 1800)) {
         s_last_ldr_check = millis();
-        int raw = digitalRead(LDR_SENSOR_PIN);
-        bool is_dark = g_ldr_dark_high ? (raw == HIGH) : (raw == LOW);
+        long total = 0;
+        int samples = g_ldr_samples;
+        if (samples < 5) samples = 5;
+        if (samples > 200) samples = 200;
+        for (int i = 0; i < samples; i++) {
+            total += analogRead(LDR_SENSOR_PIN);
+            delay(5);
+        }
+        int avgVal = (int)(total / samples);
+        bool is_dark = g_ldr_dark_high ? (avgVal >= g_ldr_threshold) : (avgVal <= g_ldr_threshold);
         int desired = is_dark ? MODE_NIGHT_VISION : MODE_DAY_VISION;
         if (desired != g_active_vision_mode) {
             if (s_ldr_pending_mode == desired) {
@@ -3611,8 +3633,12 @@ void loop() {
                 s_ldr_pending_mode = desired;
                 s_ldr_confirm_count = 1;
             }
-            if (s_ldr_confirm_count >= 3) {
+            if (s_ldr_confirm_count >= 2) {
                 s_ldr_confirm_count = 0;
+                DUAL_PRINTF("[LDR] Avg=%d (Thresh=%d, Samples=%d) -> Switching to %s + IR Illuminator %s\n",
+                            avgVal, g_ldr_threshold, samples,
+                            (desired == MODE_NIGHT_VISION) ? "NIGHT" : "DAY",
+                            (desired == MODE_NIGHT_VISION) ? "ON" : "OFF");
                 applyVisionModeImmediate(desired);
             }
         } else {

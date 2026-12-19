@@ -195,6 +195,7 @@ class MainActivity : AppCompatActivity() {
             showServerSettingsDialog()
         }
 
+        binding.btnCameraMode.visibility = if (prefs.userRole == "admin") View.VISIBLE else View.GONE
         binding.btnCameraMode.setOnClickListener {
             showCameraModeDialog()
         }
@@ -369,6 +370,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showCameraModeDialog() {
+        if (prefs.userRole != "admin") {
+            Toast.makeText(this, "Admin access key required for ESP32 settings.", Toast.LENGTH_SHORT).show()
+            return
+        }
         val view = LayoutInflater.from(this).inflate(R.layout.dialog_camera_mode, null)
         val rgSwitchMode = view.findViewById<RadioGroup>(R.id.rgSwitchMode)
         val rbModeManual = view.findViewById<RadioButton>(R.id.rbModeManual)
@@ -382,6 +387,8 @@ class MainActivity : AppCompatActivity() {
         val rbManualDay = view.findViewById<RadioButton>(R.id.rbManualDay)
         val rbManualNight = view.findViewById<RadioButton>(R.id.rbManualNight)
         val switchLdrDarkHigh = view.findViewById<MaterialSwitch>(R.id.switchLdrDarkHigh)
+        val etLdrSamples = view.findViewById<TextInputEditText>(R.id.etLdrSamples)
+        val etLdrThreshold = view.findViewById<TextInputEditText>(R.id.etLdrThreshold)
         val tvServerTimeInfo = view.findViewById<TextView>(R.id.tvServerTimeInfo)
         val etNightStart = view.findViewById<TextInputEditText>(R.id.etNightStart)
         val etNightEnd = view.findViewById<TextInputEditText>(R.id.etNightEnd)
@@ -418,6 +425,8 @@ class MainActivity : AppCompatActivity() {
                         }
                         if (cfg.manual_vision == "night") rbManualNight.isChecked = true else rbManualDay.isChecked = true
                         switchLdrDarkHigh.isChecked = cfg.ldr_dark_high
+                        etLdrSamples.setText(cfg.ldr_samples.toString())
+                        etLdrThreshold.setText(cfg.ldr_threshold.toString())
                         etNightStart.setText(cfg.night_start)
                         etNightEnd.setText(cfg.night_end)
                         etNightCamIp.setText(cfg.night_cam_ip)
@@ -445,6 +454,8 @@ class MainActivity : AppCompatActivity() {
                 val nightEnd = etNightEnd.text?.toString()?.trim()?.ifBlank { "06:00" } ?: "06:00"
                 val nightIp = etNightCamIp.text?.toString()?.trim()?.ifBlank { "192.168.4.2" } ?: "192.168.4.2"
                 val thresh = (etThreshold.text?.toString()?.toIntOrNull() ?: 40).coerceIn(20, 90)
+                val ldrSamples = (etLdrSamples.text?.toString()?.toIntOrNull() ?: 50).coerceIn(5, 200)
+                val ldrThreshold = (etLdrThreshold.text?.toString()?.toIntOrNull() ?: 2000).coerceIn(100, 4000)
                 val wifiSsid = etWifiSsid.text?.toString()?.trim() ?: ""
                 val wifiPass = etWifiPass.text?.toString()?.trim() ?: ""
 
@@ -455,6 +466,8 @@ class MainActivity : AppCompatActivity() {
                     night_start = nightStart,
                     night_end = nightEnd,
                     ldr_dark_high = switchLdrDarkHigh.isChecked,
+                    ldr_samples = ldrSamples,
+                    ldr_threshold = ldrThreshold,
                     night_cam_ip = nightIp,
                     threshold = thresh,
                     wifi_ssid = wifiSsid,
@@ -479,6 +492,8 @@ class MainActivity : AppCompatActivity() {
                         withContext(Dispatchers.Main) {
                             if (e.code() == 401) {
                                 lockAndRedirectToKeyScreen("Access key revoked or invalid.")
+                            } else if (e.code() == 403) {
+                                Toast.makeText(this@MainActivity, "Admin key required to change ESP32 settings.", Toast.LENGTH_LONG).show()
                             } else {
                                 Toast.makeText(this@MainActivity, "Error: ${e.code()}", Toast.LENGTH_SHORT).show()
                             }

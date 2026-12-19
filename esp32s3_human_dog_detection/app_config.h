@@ -53,8 +53,8 @@ struct AlertPayload {
 #define ENABLE_EXTERNAL_NIGHT_CAM  true               // true = Night Vision switches to separate ESP32-CAM over Wi-Fi
 #define NIGHT_CAM_IP               "192.168.4.2"      // First client on ESP32-S3 SoftAP ('ESP32-AI-Vision')
 #define NIGHT_CAM_CAPTURE_PATH     "/capture"         // Standard CameraWebServer JPEG capture endpoint (port 80)
-#define IR_ILLUMINATOR_PIN         -1                 // Optional GPIO to switch IR Illuminator ON in Night mode (-1 to disable)
-#define LDR_SENSOR_PIN             3                  // Digital LDR light sensor input pin (GPIO 3, safe from camera/PSRAM)
+#define IR_ILLUMINATOR_PIN         14                 // GPIO 14 -> IR Illuminator (ON in Night mode, OFF in Day mode)
+#define LDR_SENSOR_PIN             3                  // GPIO 3 (ADC1_CH2) -> Analog LDR sensor (safe from camera/PSRAM)
 
 // Hardware Alert Pins (Works 100% standalone with zero laptop required)
 #define ENABLE_STANDALONE_ALERTS   true               // Enable physical LED/Buzzer alerts on target detection

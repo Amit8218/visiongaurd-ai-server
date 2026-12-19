@@ -58,7 +58,7 @@ DEFAULT_CONFIG = {
         "devices_collection": "authorized_devices",
         "local_devices_file": "authorized_devices.json",
         "fallback_keys": [
-            {"key": "VG-ADMIN-2026", "label": "Admin", "active": True}
+            {"key": "VG-ADMIN-2026", "label": "Admin", "role": "admin", "active": True}
         ]
     }
 }
@@ -235,18 +235,18 @@ class FirebaseCloudManager:
         except Exception as e:
             print(f"[ACCESS-CONTROL] Failed to save local devices cache: {e}")
 
-    def is_key_valid(self, access_key):
+    def get_key_info(self, access_key):
         """
         Validates an access key against Firestore 'authorized_keys' first,
         then falls back to 'fallback_keys' in firebase_config.json.
-        Returns (is_valid: bool, label: str).
+        Returns (is_valid: bool, label: str, role: str).
         """
         if not self.access_enabled:
-            return True, "Open Access"
+            return True, "Open Access", "admin"
 
         key = (access_key or "").strip()
         if not key:
-            return False, ""
+            return False, "", "user"
 
         if self.initialized and self.firestore_db:
             try:
@@ -254,24 +254,36 @@ class FirebaseCloudManager:
                 if doc.exists:
                     data = doc.to_dict() or {}
                     if bool(data.get("active", False)):
-                        return True, str(data.get("label", "Authorized User"))
-                    return False, ""
+                        lbl = str(data.get("label", "Authorized User"))
+                        role = str(data.get("role", "")).strip().lower()
+                        if role not in ("admin", "user"):
+                            role = "admin" if (lbl.lower() == "admin" or key.upper().startswith("VG-ADMIN")) else "user"
+                        return True, lbl, role
+                    return False, "", "user"
             except Exception as e:
                 print(f"[ACCESS-CONTROL] Firestore key lookup error: {e}")
 
         fb_entry = self.fallback_keys.get(key)
         if fb_entry and bool(fb_entry.get("active", False)):
-            return True, str(fb_entry.get("label", "Authorized User"))
+            lbl = str(fb_entry.get("label", "Authorized User"))
+            role = str(fb_entry.get("role", "")).strip().lower()
+            if role not in ("admin", "user"):
+                role = "admin" if (lbl.lower() == "admin" or key.upper().startswith("VG-ADMIN")) else "user"
+            return True, lbl, role
 
-        return False, ""
+        return False, "", "user"
+
+    def is_key_valid(self, access_key):
+        valid, label, _ = self.get_key_info(access_key)
+        return valid, label
 
     def register_device_token(self, access_key, fcm_token="", device_name=""):
         """
         Verifies access_key and whitelists the device's FCM token for targeted notifications.
         """
-        valid, label = self.is_key_valid(access_key)
+        valid, label, role = self.get_key_info(access_key)
         if not valid:
-            return False, "Invalid or revoked access key"
+            return False, "Invalid or revoked access key", "user"
 
         token = (fcm_token or "").strip()
         if token:
@@ -295,7 +307,7 @@ class FirebaseCloudManager:
                 except Exception as e:
                     print(f"[ACCESS-CONTROL] Firestore device register error: {e}")
 
-        return True, label
+        return True, label, role
 
     def unregister_device_token(self, access_key="", fcm_token=""):
         """
@@ -367,6 +379,8 @@ class FirebaseCloudManager:
             "night_start": "18:30",
             "night_end": "06:00",
             "ldr_dark_high": True,
+            "ldr_samples": 50,
+            "ldr_threshold": 2000,
             "night_cam_ip": "192.168.4.2",
             "threshold": 40,
             "wifi_ssid": "",
@@ -429,6 +443,14 @@ class FirebaseCloudManager:
             night_end = current["night_end"]
 
         ldr_dark_high = bool(updates.get("ldr_dark_high", current["ldr_dark_high"]))
+        try:
+            ldr_samples = max(5, min(200, int(updates.get("ldr_samples", current.get("ldr_samples", 50)))))
+        except Exception:
+            ldr_samples = int(current.get("ldr_samples", 50))
+        try:
+            ldr_threshold = max(100, min(4000, int(updates.get("ldr_threshold", current.get("ldr_threshold", 2000)))))
+        except Exception:
+            ldr_threshold = int(current.get("ldr_threshold", 2000))
         night_cam_ip = str(updates.get("night_cam_ip", current["night_cam_ip"])).strip() or current["night_cam_ip"]
         try:
             threshold = max(20, min(90, int(updates.get("threshold", current["threshold"]))))
@@ -447,6 +469,8 @@ class FirebaseCloudManager:
             "night_start": night_start,
             "night_end": night_end,
             "ldr_dark_high": ldr_dark_high,
+            "ldr_samples": ldr_samples,
+            "ldr_threshold": ldr_threshold,
             "night_cam_ip": night_cam_ip,
             "threshold": threshold,
             "wifi_ssid": wifi_ssid,
@@ -717,9 +741,9 @@ class FirebaseEdgeAIHandler(http.server.BaseHTTPRequestHandler):
             fcm_token = str(body.get("fcm_token", "")).strip()
             device_name = str(body.get("device_name", "")).strip()
 
-            ok, info = self.server.firebase.register_device_token(access_key, fcm_token, device_name)
+            ok, info, role = self.server.firebase.register_device_token(access_key, fcm_token, device_name)
             if ok:
-                self._send_json(200, {"success": True, "authorized": True, "label": info})
+                self._send_json(200, {"success": True, "authorized": True, "label": info, "role": role})
             else:
                 self._send_json(401, {"success": False, "authorized": False, "error": info})
             return
@@ -740,9 +764,12 @@ class FirebaseEdgeAIHandler(http.server.BaseHTTPRequestHandler):
         if self.path == "/api/v1/device/config":
             if self.server.firebase.access_enabled:
                 key = self._extract_access_key()
-                valid, _ = self.server.firebase.is_key_valid(key)
+                valid, _, role = self.server.firebase.get_key_info(key)
                 if not valid:
                     self._send_json(401, {"success": False, "error": "Unauthorized: invalid or missing access key"})
+                    return
+                if role != "admin":
+                    self._send_json(403, {"success": False, "error": "Admin key required to modify ESP32 settings"})
                     return
             content_length = int(self.headers.get("Content-Length", 0))
             raw_body = self.rfile.read(content_length) if content_length > 0 else b"{}"

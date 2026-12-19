@@ -24,11 +24,13 @@
       {
         "key": "VG-ADMIN-2026",
         "label": "Admin",
+        "role": "admin",
         "active": true
       },
       {
         "key": "VG-USER-1001",
         "label": "Authorized Member 1",
+        "role": "user",
         "active": true
       }
     ]

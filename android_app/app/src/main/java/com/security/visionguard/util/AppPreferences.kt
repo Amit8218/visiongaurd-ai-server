@@ -15,6 +15,7 @@ class AppPreferences(context: Context) {
         private const val KEY_ACCESS_KEY = "key_access_key"
         private const val KEY_IS_AUTHORIZED = "key_is_authorized"
         private const val KEY_USER_LABEL = "key_user_label"
+        private const val KEY_USER_ROLE = "key_user_role"
         private const val KEY_FCM_TOKEN = "key_fcm_token"
         const val DEFAULT_SERVER_URL = "https://visiongaurd-ai-server.onrender.com"
     }
@@ -53,6 +54,10 @@ class AppPreferences(context: Context) {
         get() = prefs.getString(KEY_USER_LABEL, "") ?: ""
         set(value) = prefs.edit().putString(KEY_USER_LABEL, value).apply()
 
+    var userRole: String
+        get() = prefs.getString(KEY_USER_ROLE, "user") ?: "user"
+        set(value) = prefs.edit().putString(KEY_USER_ROLE, value).apply()
+
     var fcmToken: String
         get() = prefs.getString(KEY_FCM_TOKEN, "") ?: ""
         set(value) = prefs.edit().putString(KEY_FCM_TOKEN, value).apply()
@@ -61,6 +66,7 @@ class AppPreferences(context: Context) {
         prefs.edit()
             .remove(KEY_ACCESS_KEY)
             .remove(KEY_USER_LABEL)
+            .remove(KEY_USER_ROLE)
             .putBoolean(KEY_IS_AUTHORIZED, false)
             .apply()
     }

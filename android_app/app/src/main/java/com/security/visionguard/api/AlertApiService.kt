@@ -16,6 +16,7 @@ data class VerifyKeyResponse(
     val success: Boolean = false,
     val authorized: Boolean = false,
     val label: String = "",
+    val role: String = "user",
     val error: String? = null
 )
 
@@ -31,6 +32,8 @@ data class DeviceConfig(
     val night_start: String = "18:30",
     val night_end: String = "06:00",
     val ldr_dark_high: Boolean = true,
+    val ldr_samples: Int = 50,
+    val ldr_threshold: Int = 2000,
     val night_cam_ip: String = "192.168.4.2",
     val threshold: Int = 40,
     val wifi_ssid: String = "",
