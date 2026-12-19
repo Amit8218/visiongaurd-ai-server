@@ -23,7 +23,7 @@ import argparse
 import http.server
 import socketserver
 from urllib.parse import urlparse, parse_qs
-from datetime import datetime, timedelta
+from datetime import datetime
 
 # Windows Console UTF-8 Fix
 if sys.platform.startswith("win"):
@@ -96,6 +96,7 @@ class FirebaseCloudManager:
         }
         self._devices_lock = threading.Lock()
         self.initialized = False
+        self.init_error = None
         self.storage_bucket = None
         self.firestore_db = None
         self._init_firebase()
@@ -106,10 +107,17 @@ class FirebaseCloudManager:
             from firebase_admin import credentials, firestore, storage
 
             env_sa_json = os.environ.get("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip()
+            secret_file_path = "/etc/secrets/serviceAccountKey.json"
             if env_sa_json:
-                cred = credentials.Certificate(json.loads(env_sa_json))
+                sa_dict = json.loads(env_sa_json, strict=False)
+                if "private_key" in sa_dict and isinstance(sa_dict["private_key"], str):
+                    sa_dict["private_key"] = sa_dict["private_key"].replace("\\n", "\n")
+                cred = credentials.Certificate(sa_dict)
+            elif os.path.exists(secret_file_path):
+                cred = credentials.Certificate(secret_file_path)
             else:
                 if not os.path.exists(self.key_path):
+                    self.init_error = f"Service account key not found at {self.key_path}"
                     print("--------------------------------------------------------------------------------")
                     print(f"[FIREBASE] NOTICE: Service account key not found at: '{self.key_path}'")
                     print("[FIREBASE] Running in SIMULATION MODE.")
@@ -133,13 +141,15 @@ class FirebaseCloudManager:
             print(f"   Firestore:  Collection '{self.collection_name}'")
             print(f"   FCM Topic:  '{self.fcm_topic}'")
             print("================================================================")
-        except ImportError:
+        except ImportError as e:
+            self.init_error = f"firebase-admin not installed: {e}"
             print("--------------------------------------------------------------------------------")
             print("[FIREBASE] 'firebase-admin' library not installed.")
             print("           Run: pip install firebase-admin")
             print("           Operating in simulated mode until installed.")
             print("--------------------------------------------------------------------------------")
         except Exception as e:
+            self.init_error = str(e)
             print(f"[FIREBASE] Initialization error: {e}")
 
     def upload_snapshot(self, photo_bytes, filename):
@@ -336,7 +346,7 @@ class FirebaseCloudManager:
             "night_end": "06:00",
             "ldr_dark_high": True,
             "night_cam_ip": "192.168.31.151",
-            "threshold": 58,
+            "threshold": 40,
             "version": 1,
             "updated_at": datetime.utcnow().isoformat() + "Z",
         }
@@ -367,9 +377,9 @@ class FirebaseCloudManager:
 
         merged = self._default_device_config(dev_id)
         merged.update(cfg)
-        # Attach current IST time (UTC+5:30) so Time-Based switching works on cloud UTC hosts
-        now_ist = datetime.utcnow() + timedelta(hours=5, minutes=30)
-        merged["server_time_hhmm"] = now_ist.strftime("%H:%M")
+        # Attach current server local time so ESP32 can run Time-Based switching without internet NTP
+        now_local = datetime.now()
+        merged["server_time_hhmm"] = now_local.strftime("%H:%M")
         merged["server_epoch"] = int(time.time())
         return merged
 
@@ -437,8 +447,8 @@ class FirebaseCloudManager:
             except Exception as e:
                 print(f"[DEVICE-CONFIG] Firestore save error: {e}")
 
-        now_ist = datetime.utcnow() + timedelta(hours=5, minutes=30)
-        new_cfg["server_time_hhmm"] = now_ist.strftime("%H:%M")
+        now_local = datetime.now()
+        new_cfg["server_time_hhmm"] = now_local.strftime("%H:%M")
         new_cfg["server_epoch"] = int(time.time())
         return new_cfg
 
@@ -598,6 +608,7 @@ class FirebaseEdgeAIHandler(http.server.BaseHTTPRequestHandler):
                 "status": "online",
                 "backend": "Firebase Cloud Server",
                 "firebase_connected": self.server.firebase.initialized,
+                "firebase_error": self.server.firebase.init_error,
                 "access_control_enabled": self.server.firebase.access_enabled,
                 "storage_bucket": self.server.firebase.bucket_name,
                 "fcm_topic": self.server.firebase.fcm_topic,
