@@ -25,7 +25,7 @@
 // BACKEND SERVER & REAL-TIME ALERT UPLOAD CONFIGURATION
 // ==============================================================================
 #define DEVICE_ID                  "Unit 1"           // Display Name for this camera unit (shown in apps & notifications)
-#define BACKEND_SERVER_URL         "http://192.168.31.31:5000/api/v1/alerts" // Backend HTTP POST endpoint (PC Wi-Fi IP)
+#define BACKEND_SERVER_URL         "https://visiongaurd-ai-server.onrender.com/api/v1/alerts" // Render Cloud HTTPS endpoint
 #define ALERT_COOLDOWN_MS          15000              // 15 seconds cooldown between alerts to prevent spamming
 #define ALERT_QUEUE_SIZE           4                  // Buffer depth for asynchronous upload queue
 #define ALERT_TASK_STACK_SIZE      (8 * 1024)

@@ -38,7 +38,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:inputType="textUri"
-            android:text="http://192.168.31.31:5000"
+            android:text="https://visiongaurd-ai-server.onrender.com"
             android:textColor="@color/text_primary" />
 
     </com.google.android.material.textfield.TextInputLayout>

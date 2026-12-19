@@ -16,14 +16,14 @@ class AppPreferences(context: Context) {
         private const val KEY_IS_AUTHORIZED = "key_is_authorized"
         private const val KEY_USER_LABEL = "key_user_label"
         private const val KEY_FCM_TOKEN = "key_fcm_token"
-        const val DEFAULT_SERVER_URL = "http://192.168.31.31:5000"
+        const val DEFAULT_SERVER_URL = "https://visiongaurd-ai-server.onrender.com"
     }
 
     var serverUrl: String
         get() {
             val saved = prefs.getString(KEY_SERVER_URL, DEFAULT_SERVER_URL) ?: DEFAULT_SERVER_URL
-            // If saved URL points to obsolete/failed tunnel or stale IP, auto-revert to current DEFAULT_SERVER_URL
-            if (saved.contains("loca.lt") || saved.contains("ngrok") || saved.contains("192.168.31.29")) {
+            // If saved URL points to obsolete local IP or failed tunnel, auto-upgrade to permanent Render URL
+            if (saved.contains("loca.lt") || saved.contains("ngrok") || saved.contains("192.168.31.29") || saved.contains("192.168.31.31")) {
                 return DEFAULT_SERVER_URL
             }
             return saved

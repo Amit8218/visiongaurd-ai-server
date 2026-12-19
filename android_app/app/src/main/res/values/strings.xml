@@ -8,7 +8,7 @@
     <string name="empty_subtitle">When the ESP32-S3 detects a human, dog, tiger, or bear, rich image snapshots will appear here live with instant push notifications.</string>
     <string name="server_settings">Server Settings</string>
     <string name="server_url">Backend Server URL</string>
-    <string name="server_url_hint">http://192.168.31.31:5000</string>
+    <string name="server_url_hint">https://visiongaurd-ai-server.onrender.com</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
     <string name="test_notification">Test Notification</string>

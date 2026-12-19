@@ -4,7 +4,7 @@ services:
     env: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: python firebase_server.py
+    startCommand: python3 firebase_server.py
     healthCheckPath: /api/v1/health
     envVars:
       - key: PYTHON_VERSION

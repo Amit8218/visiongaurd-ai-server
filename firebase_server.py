@@ -593,8 +593,7 @@ class FirebaseEdgeAIHandler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        # Health check
-        if self.path == "/api/v1/health":
+        if self.path == "/" or self.path == "/api/v1/health":
             status = {
                 "status": "online",
                 "backend": "Firebase Cloud Server",
@@ -905,7 +904,8 @@ def main():
     server = socketserver.ThreadingTCPServer((host, port), FirebaseEdgeAIHandler)
     server.config = config
     server.firebase = fb_manager
-    start_udp_discovery_responder(http_port=port, udp_port=5001)
+    if env_port <= 0:
+        start_udp_discovery_responder(http_port=port, udp_port=5001)
 
     try:
         server.serve_forever()
