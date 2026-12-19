@@ -13,6 +13,11 @@ Connects the ESP32-S3 Edge-AI Vision Guard directly to Google Firebase Cloud:
 
 import os
 import sys
+
+_PYLIBS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pylibs")
+if os.path.isdir(_PYLIBS_DIR) and _PYLIBS_DIR not in sys.path:
+    sys.path.insert(0, _PYLIBS_DIR)
+
 import json
 import time
 import re

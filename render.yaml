@@ -3,7 +3,7 @@ services:
     name: visionguard-ai-server
     env: python
     plan: free
-    buildCommand: pip install -r requirements.txt
+    buildCommand: python3 -m pip install --target ./pylibs -r requirements.txt
     startCommand: python3 firebase_server.py
     healthCheckPath: /api/v1/health
     envVars:
