@@ -2,6 +2,7 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <WiFiUdp.h>
+#include <Preferences.h>
 #include <WebServer.h>
 #include <HTTPClient.h>
 #include <ESPmDNS.h>
@@ -65,7 +66,7 @@ static volatile uint32_t g_latest_preproc_ms = 0;
 static volatile uint32_t g_latest_infer_ms   = 0;
 static volatile uint32_t g_latest_total_ms   = 0;
 static volatile int g_latest_result = DETECTION_NONE;
-static volatile float g_confidence_threshold_user = 0.58f;
+static volatile float g_confidence_threshold_user = 0.40f;
 static volatile int g_active_vision_mode = ACTIVE_VISION_MODE; // 0 = DAY, 1 = NIGHT
 
 // Remote Camera Switching Mode State (Manual / LDR / Time-Based synced from Server & Android App)
@@ -80,6 +81,29 @@ static String g_backend_host = "";
 static uint16_t g_backend_port = 5000;
 static String g_backend_alerts_path = "/api/v1/alerts";
 static bool g_backend_is_https = false;
+static String g_wifi_ssid = WIFI_SSID;
+static String g_wifi_pass = WIFI_PASSWORD;
+static Preferences g_wifi_prefs;
+
+static void applyNewWifiCredentials(const String& newSsid, const String& newPass) {
+    String cleanSsid = newSsid;
+    cleanSsid.trim();
+    if (cleanSsid.length() == 0) return;
+
+    g_wifi_ssid = cleanSsid;
+    g_wifi_pass = newPass;
+
+    g_wifi_prefs.begin("vg_wifi", false);
+    g_wifi_prefs.putString("ssid", g_wifi_ssid);
+    g_wifi_prefs.putString("pass", g_wifi_pass);
+    g_wifi_prefs.end();
+
+    DUAL_PRINTF("[WIFI] Saved new Wi-Fi '%s' to NVS! Reconnecting...\n", g_wifi_ssid.c_str());
+    WiFi.disconnect(true);
+    delay(200);
+    WiFi.mode(WIFI_STA);
+    WiFi.begin(g_wifi_ssid.c_str(), g_wifi_pass.c_str());
+}
 
 // ==============================================================================
 // ON-DEMAND 5-SECOND ENVIRONMENTAL SCAN SYSTEM
@@ -818,8 +842,8 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
 
         <div class="slider-row">
           <label>Confidence Threshold:</label>
-          <input type="range" id="threshSlider" min="20" max="90" value="58" oninput="onThreshChange(this.value)">
-          <span id="threshDisplay" class="slider-val">58%</span>
+          <input type="range" id="threshSlider" min="20" max="90" value="40" oninput="onThreshChange(this.value)">
+          <span id="threshDisplay" class="slider-val">40%</span>
         </div>
       </div>
 
@@ -2804,10 +2828,10 @@ void inferenceWorkerTask(void* pvParameters) {
                 g_scan_active = false;
                 g_scan_completed = true;
                 const float thresh = g_confidence_threshold_user;
-                const bool h = (g_scan_peak_human_conf >= thresh && g_scan_hits_human >= 2);
-                const bool d = (g_scan_peak_dog_conf   >= thresh && g_scan_hits_dog   >= 2);
-                const bool t = (g_scan_peak_tiger_conf >= thresh && g_scan_hits_tiger >= 2);
-                const bool b = (g_scan_peak_bear_conf  >= thresh && g_scan_hits_bear  >= 2);
+                const bool h = (g_scan_peak_human_conf >= thresh && g_scan_hits_human >= 1);
+                const bool d = (g_scan_peak_dog_conf   >= thresh && g_scan_hits_dog   >= 1);
+                const bool t = (g_scan_peak_tiger_conf >= thresh && g_scan_hits_tiger >= 1);
+                const bool b = (g_scan_peak_bear_conf  >= thresh && g_scan_hits_bear  >= 1);
                 int count = (h ? 1 : 0) + (d ? 1 : 0) + (t ? 1 : 0) + (b ? 1 : 0);
                 if (count > 1) {
                     g_latest_result = DETECTION_MULTI;
@@ -2978,16 +3002,8 @@ void inferenceWorkerTask(void* pvParameters) {
             }
         }
 
-        // Decoupled Background Network Alert Upload: ONLY when intentional scan is active,
-        // confirmed across >= 2 frames (prevents 1-frame noise false uploads), & not yet pushed
-        bool confirmed_for_upload = false;
-        if (metrics.result == DETECTION_HUMAN && g_scan_hits_human >= 2) confirmed_for_upload = true;
-        else if (metrics.result == DETECTION_DOG && g_scan_hits_dog >= 2) confirmed_for_upload = true;
-        else if (metrics.result == DETECTION_TIGER && g_scan_hits_tiger >= 2) confirmed_for_upload = true;
-        else if (metrics.result == DETECTION_BEAR && g_scan_hits_bear >= 2) confirmed_for_upload = true;
-        else if (metrics.result == DETECTION_MULTI) confirmed_for_upload = true;
-
-        if (g_scan_active && !g_scan_alert_sent && is_detected && confirmed_for_upload && g_alert_queue) {
+        // Decoupled Background Network Alert Upload: ONLY when intentional scan is active & not yet pushed during this scan
+        if (g_scan_active && !g_scan_alert_sent && is_detected && g_alert_queue) {
             uint32_t now_ms = millis();
             int res_idx = (int)metrics.result;
             if (res_idx >= 0 && res_idx < 6) {
@@ -3310,13 +3326,23 @@ void setup() {
     g_alert_queue = xQueueCreate(ALERT_QUEUE_SIZE, sizeof(AlertPayload));
     xTaskCreatePinnedToCore(alert_uploader_task, "alert_uploader", ALERT_TASK_STACK_SIZE, NULL, ALERT_TASK_PRIO, NULL, 0);
 
-    // 6. Initialize Wi-Fi & Web Dashboard
+    // 6. Initialize Wi-Fi & Web Dashboard (load saved NVS Wi-Fi if available)
     if (ENABLE_WIFI) {
+        g_wifi_prefs.begin("vg_wifi", true);
+        String savedSsid = g_wifi_prefs.getString("ssid", "");
+        String savedPass = g_wifi_prefs.getString("pass", "");
+        g_wifi_prefs.end();
+        if (savedSsid.length() > 0) {
+            g_wifi_ssid = savedSsid;
+            g_wifi_pass = savedPass;
+            DUAL_PRINTF("[WIFI] Loaded saved Wi-Fi from NVS: '%s'\n", g_wifi_ssid.c_str());
+        }
+
         WiFi.persistent(true);
         WiFi.setAutoReconnect(true);
 
         bool sta_connected = false;
-        if (strlen(WIFI_SSID) > 0) {
+        if (g_wifi_ssid.length() > 0) {
             WiFi.mode(WIFI_STA);
             WiFi.setHostname("esp32-cam");
             WiFi.setSleep(false); // Disable modem sleep to prevent packet drops and timeouts
@@ -3330,8 +3356,8 @@ void setup() {
             DUAL_PRINTF("[WIFI] Static IP configured: %s\n", staticIP.toString().c_str());
 #endif
 
-            DUAL_PRINTF("[WIFI] Connecting to '%s' ...\n", WIFI_SSID);
-            WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+            DUAL_PRINTF("[WIFI] Connecting to '%s' ...\n", g_wifi_ssid.c_str());
+            WiFi.begin(g_wifi_ssid.c_str(), g_wifi_pass.c_str());
             unsigned long start_attempt = millis();
             while (WiFi.status() != WL_CONNECTED && (millis() - start_attempt < WIFI_CONNECT_TIMEOUT_MS)) {
                 delay(300);
@@ -3363,6 +3389,18 @@ void setup() {
         server.on("/stream", HTTP_GET, handleStream);
         server.on("/control", HTTP_GET, handleControl);
         server.on("/scan", HTTP_GET, handleScan);
+        server.on("/wifi", HTTP_GET, []() {
+            String s = server.hasArg("ssid") ? server.arg("ssid") : "";
+            String p = server.hasArg("pass") ? server.arg("pass") : "";
+            s.trim();
+            if (s.length() == 0) {
+                server.send(400, "application/json", "{\"error\":\"Missing ssid parameter\"}");
+                return;
+            }
+            server.send(200, "application/json", "{\"status\":\"connecting\",\"ssid\":\"" + s + "\"}");
+            delay(200);
+            applyNewWifiCredentials(s, p);
+        });
         server.on("/infer_frame", HTTP_POST, handleInferFrame, handleInferRaw);
         server.on("/infer_frame", HTTP_OPTIONS, []() {
             server.sendHeader("Access-Control-Allow-Origin", "*");
@@ -3492,6 +3530,8 @@ static void syncRemoteDeviceConfig() {
     String nightEnd = extractJsonString(payload, "night_end");
     String nightIp = extractJsonString(payload, "night_cam_ip");
     String serverTime = extractJsonString(payload, "server_time_hhmm");
+    String newWifiSsid = extractJsonString(payload, "wifi_ssid");
+    String newWifiPass = extractJsonString(payload, "wifi_password");
     String ldrStr = extractJsonValue(payload, "ldr_dark_high");
     String threshStr = extractJsonValue(payload, "threshold");
     int ver = extractJsonValue(payload, "version").toInt();
@@ -3500,18 +3540,22 @@ static void syncRemoteDeviceConfig() {
     if (manualVis.length() > 0) g_manual_vision = manualVis;
     if (nightStart.length() == 5) g_night_start_hhmm = nightStart;
     if (nightEnd.length() == 5) g_night_end_hhmm = nightEnd;
-    if (nightIp.length() >= 7) g_night_cam_ip = nightIp;
     if (serverTime.length() == 5) g_server_time_hhmm = serverTime;
     if (ldrStr.length() > 0) g_ldr_dark_high = (ldrStr == "true");
-    if (threshStr.length() > 0) {
-        float tv = threshStr.toFloat() / 100.0f;
-        if (tv >= 0.20f && tv <= 0.90f) g_confidence_threshold_user = tv;
-    }
 
     if (ver > 0 && ver != g_remote_cfg_version) {
         g_remote_cfg_version = ver;
-        DUAL_PRINTF("[CONFIG-SYNC] Applied v%d -> mode=%s, manual=%s, schedule=%s-%s, server_time=%s\n",
+        if (nightIp.length() >= 7) g_night_cam_ip = nightIp;
+        if (threshStr.length() > 0) {
+            float tv = threshStr.toFloat() / 100.0f;
+            if (tv >= 0.20f && tv <= 0.90f) g_confidence_threshold_user = tv;
+        }
+        if (newWifiSsid.length() > 0 && (newWifiSsid != g_wifi_ssid || (newWifiPass.length() > 0 && newWifiPass != g_wifi_pass))) {
+            applyNewWifiCredentials(newWifiSsid, newWifiPass);
+        }
+        DUAL_PRINTF("[CONFIG-SYNC] Applied v%d -> mode=%s, manual=%s, thresh=%.0f%%, schedule=%s-%s, server_time=%s\n",
                     ver, g_switch_mode.c_str(), g_manual_vision.c_str(),
+                    g_confidence_threshold_user * 100.0f,
                     g_night_start_hhmm.c_str(), g_night_end_hhmm.c_str(),
                     g_server_time_hhmm.c_str());
     }

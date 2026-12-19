@@ -387,6 +387,8 @@ class MainActivity : AppCompatActivity() {
         val etNightEnd = view.findViewById<TextInputEditText>(R.id.etNightEnd)
         val etNightCamIp = view.findViewById<TextInputEditText>(R.id.etDialogNightCamIp)
         val etThreshold = view.findViewById<TextInputEditText>(R.id.etDialogThreshold)
+        val etWifiSsid = view.findViewById<TextInputEditText>(R.id.etDialogWifiSsid)
+        val etWifiPass = view.findViewById<TextInputEditText>(R.id.etDialogWifiPass)
 
         fun updateSubPanels(checkedId: Int) {
             layoutManual.visibility = if (checkedId == R.id.rbModeManual) View.VISIBLE else View.GONE
@@ -420,6 +422,7 @@ class MainActivity : AppCompatActivity() {
                         etNightEnd.setText(cfg.night_end)
                         etNightCamIp.setText(cfg.night_cam_ip)
                         etThreshold.setText(cfg.threshold.toString())
+                        if (cfg.wifi_ssid.isNotBlank()) etWifiSsid.setText(cfg.wifi_ssid)
                         if (!cfg.server_time_hhmm.isNullOrBlank()) {
                             tvServerTimeInfo.text = "Time Schedule (Server Time: ${cfg.server_time_hhmm})"
                         }
@@ -441,7 +444,9 @@ class MainActivity : AppCompatActivity() {
                 val nightStart = etNightStart.text?.toString()?.trim()?.ifBlank { "18:30" } ?: "18:30"
                 val nightEnd = etNightEnd.text?.toString()?.trim()?.ifBlank { "06:00" } ?: "06:00"
                 val nightIp = etNightCamIp.text?.toString()?.trim()?.ifBlank { "192.168.31.151" } ?: "192.168.31.151"
-                val thresh = (etThreshold.text?.toString()?.toIntOrNull() ?: 58).coerceIn(20, 90)
+                val thresh = (etThreshold.text?.toString()?.toIntOrNull() ?: 40).coerceIn(20, 90)
+                val wifiSsid = etWifiSsid.text?.toString()?.trim() ?: ""
+                val wifiPass = etWifiPass.text?.toString()?.trim() ?: ""
 
                 val newCfg = DeviceConfig(
                     device_id = "Unit 1",
@@ -451,7 +456,9 @@ class MainActivity : AppCompatActivity() {
                     night_end = nightEnd,
                     ldr_dark_high = switchLdrDarkHigh.isChecked,
                     night_cam_ip = nightIp,
-                    threshold = thresh
+                    threshold = thresh,
+                    wifi_ssid = wifiSsid,
+                    wifi_password = wifiPass
                 )
 
                 lifecycleScope.launch(Dispatchers.IO) {

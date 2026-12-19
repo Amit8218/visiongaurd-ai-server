@@ -369,6 +369,8 @@ class FirebaseCloudManager:
             "ldr_dark_high": True,
             "night_cam_ip": "192.168.31.151",
             "threshold": 40,
+            "wifi_ssid": "",
+            "wifi_password": "",
             "version": 1,
             "updated_at": datetime.utcnow().isoformat() + "Z",
         }
@@ -433,6 +435,11 @@ class FirebaseCloudManager:
         except Exception:
             threshold = current["threshold"]
 
+        wifi_ssid = str(updates.get("wifi_ssid", current.get("wifi_ssid", ""))).strip()
+        wifi_password = str(updates.get("wifi_password", "")).strip()
+        if not wifi_password:
+            wifi_password = str(current.get("wifi_password", ""))
+
         new_cfg = {
             "device_id": dev_id,
             "switch_mode": switch_mode,
@@ -442,6 +449,8 @@ class FirebaseCloudManager:
             "ldr_dark_high": ldr_dark_high,
             "night_cam_ip": night_cam_ip,
             "threshold": threshold,
+            "wifi_ssid": wifi_ssid,
+            "wifi_password": wifi_password,
             "version": int(current.get("version", 1)) + 1,
             "updated_at": datetime.utcnow().isoformat() + "Z",
         }

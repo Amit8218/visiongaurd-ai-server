@@ -94,11 +94,11 @@ struct AlertPayload {
 // Tensor Arena: Allocated in Octal PSRAM with 16-byte alignment
 #define TENSOR_ARENA_SIZE          (2048 * 1024)      // 2MB in Octal PSRAM (supports MobileNetV2 INT8)
 
-// Detection Thresholds (balanced 45% threshold across all classes)
-#define CONFIDENCE_THRESHOLD_HUMAN 0.45f
-#define CONFIDENCE_THRESHOLD_DOG   0.45f
-#define CONFIDENCE_THRESHOLD_TIGER 0.45f
-#define CONFIDENCE_THRESHOLD_BEAR  0.45f
+// Detection Thresholds (default 40%)
+#define CONFIDENCE_THRESHOLD_HUMAN 0.40f
+#define CONFIDENCE_THRESHOLD_DOG   0.40f
+#define CONFIDENCE_THRESHOLD_TIGER 0.40f
+#define CONFIDENCE_THRESHOLD_BEAR  0.40f
 
 // Detection State Enumeration
 enum DetectionResult {
