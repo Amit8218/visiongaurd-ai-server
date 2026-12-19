@@ -2978,8 +2978,16 @@ void inferenceWorkerTask(void* pvParameters) {
             }
         }
 
-        // Decoupled Background Network Alert Upload: ONLY when intentional scan is active & not yet pushed during this scan
-        if (g_scan_active && !g_scan_alert_sent && is_detected && g_alert_queue) {
+        // Decoupled Background Network Alert Upload: ONLY when intentional scan is active,
+        // confirmed across >= 2 frames (prevents 1-frame noise false uploads), & not yet pushed
+        bool confirmed_for_upload = false;
+        if (metrics.result == DETECTION_HUMAN && g_scan_hits_human >= 2) confirmed_for_upload = true;
+        else if (metrics.result == DETECTION_DOG && g_scan_hits_dog >= 2) confirmed_for_upload = true;
+        else if (metrics.result == DETECTION_TIGER && g_scan_hits_tiger >= 2) confirmed_for_upload = true;
+        else if (metrics.result == DETECTION_BEAR && g_scan_hits_bear >= 2) confirmed_for_upload = true;
+        else if (metrics.result == DETECTION_MULTI) confirmed_for_upload = true;
+
+        if (g_scan_active && !g_scan_alert_sent && is_detected && confirmed_for_upload && g_alert_queue) {
             uint32_t now_ms = millis();
             int res_idx = (int)metrics.result;
             if (res_idx >= 0 && res_idx < 6) {
@@ -3401,10 +3409,13 @@ static void applyVisionModeImmediate(int target_mode) {
 }
 
 static String extractJsonString(const String& json, const String& key) {
-    String pat = "\"" + key + "\":\"";
+    String pat = "\"" + key + "\":";
     int idx = json.indexOf(pat);
     if (idx == -1) return "";
     int start = idx + pat.length();
+    while (start < (int)json.length() && json[start] == ' ') start++;
+    if (start >= (int)json.length() || json[start] != '"') return "";
+    start++;
     int end = json.indexOf('"', start);
     if (end == -1) return "";
     return json.substring(start, end);

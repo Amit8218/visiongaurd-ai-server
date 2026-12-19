@@ -23,7 +23,7 @@ import argparse
 import http.server
 import socketserver
 from urllib.parse import urlparse, parse_qs
-from datetime import datetime
+from datetime import datetime, timedelta
 
 # Windows Console UTF-8 Fix
 if sys.platform.startswith("win"):
@@ -367,9 +367,9 @@ class FirebaseCloudManager:
 
         merged = self._default_device_config(dev_id)
         merged.update(cfg)
-        # Attach current server local time so ESP32 can run Time-Based switching without internet NTP
-        now_local = datetime.now()
-        merged["server_time_hhmm"] = now_local.strftime("%H:%M")
+        # Attach current IST time (UTC+5:30) so Time-Based switching works on cloud UTC hosts
+        now_ist = datetime.utcnow() + timedelta(hours=5, minutes=30)
+        merged["server_time_hhmm"] = now_ist.strftime("%H:%M")
         merged["server_epoch"] = int(time.time())
         return merged
 
@@ -437,8 +437,8 @@ class FirebaseCloudManager:
             except Exception as e:
                 print(f"[DEVICE-CONFIG] Firestore save error: {e}")
 
-        now_local = datetime.now()
-        new_cfg["server_time_hhmm"] = now_local.strftime("%H:%M")
+        now_ist = datetime.utcnow() + timedelta(hours=5, minutes=30)
+        new_cfg["server_time_hhmm"] = now_ist.strftime("%H:%M")
         new_cfg["server_epoch"] = int(time.time())
         return new_cfg
 

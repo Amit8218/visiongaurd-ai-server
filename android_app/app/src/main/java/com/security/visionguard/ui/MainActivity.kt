@@ -276,15 +276,6 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     startService(serviceIntent)
                 }
-            } catch (e: retrofit2.HttpException) {
-                withContext(Dispatchers.Main) {
-                    binding.swipeRefreshLayout.isRefreshing = false
-                    if (e.code() == 401) {
-                        lockAndRedirectToKeyScreen("Access key revoked or invalid. Please re-enter key.")
-                    } else {
-                        updateStatusUi("DISCONNECTED")
-                    }
-                }
             } catch (e: Exception) {
                 // Ignore service start exception
             }
