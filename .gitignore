@@ -1,0 +1,21 @@
+# Sensitive Firebase & API credentials (NEVER commit)
+serviceAccountKey.json
+firebase_cloud_function/visionguard-ai-ecb03-*.json
+**/google-services.json
+
+# Runtime state & local backups
+authorized_devices.json
+device_config.json
+saved_snapshots/
+uploads/
+
+# Large datasets & ML weights
+dataset/
+dataset_pure/
+*.pt
+*.tflite
+__pycache__/
+*.pyc
+.pio/
+.gradle/
+build/

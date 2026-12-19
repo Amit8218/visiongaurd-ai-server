@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VisionGuard AI | Edge-AI Live Alert Monitor</title>
+  <meta name="description" content="Real-time Edge-AI Surveillance Dashboard for ESP32-S3 and Mobile Notifications">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="glow-bg"></div>
+
+  <!-- Header -->
+  <header class="header">
+    <div class="logo-area">
+      <div class="logo-icon">🛡️</div>
+      <div>
+        <h1 class="logo-title">VisionGuard <span class="badge-ai">EDGE-AI</span></h1>
+        <p class="logo-subtitle">ESP32-S3 Live Snapshot & FCM Alert Pipeline</p>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <div class="status-pill" id="sse-status-pill">
+        <span class="pulsing-dot" id="sse-dot"></span>
+        <span id="sse-status-text">Connecting...</span>
+      </div>
+      <div class="status-pill fcm-pill" id="fcm-status-pill">
+        <span class="fcm-icon">🔥</span>
+        <span id="fcm-status-text">FCM: Checking</span>
+      </div>
+      <button class="btn btn-secondary" id="btn-simulate-alert">
+        <span>⚡</span> Simulate Alert
+      </button>
+      <button class="btn btn-ghost" id="btn-clear-alerts" title="Clear all alerts">
+        <span>🗑️</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="main-content">
+    <!-- Telemetry Bar -->
+    <section class="telemetry-bar">
+      <div class="stat-card" id="card-total-alerts">
+        <div class="stat-icon icon-total">📊</div>
+        <div class="stat-info">
+          <div class="stat-label">Total Detections</div>
+          <div class="stat-value" id="stat-total-count">0</div>
+        </div>
+      </div>
+      <div class="stat-card" id="card-human-alerts">
+        <div class="stat-icon icon-human">👤</div>
+        <div class="stat-info">
+          <div class="stat-label">Humans Detected</div>
+          <div class="stat-value" id="stat-human-count">0</div>
+        </div>
+      </div>
+      <div class="stat-card" id="card-dog-alerts">
+        <div class="stat-icon icon-dog">🐕</div>
+        <div class="stat-info">
+          <div class="stat-label">Dogs Detected</div>
+          <div class="stat-value" id="stat-dog-count">0</div>
+        </div>
+      </div>
+      <div class="stat-card" id="card-latest-node">
+        <div class="stat-icon icon-node">📡</div>
+        <div class="stat-info">
+          <div class="stat-label">Active Node</div>
+          <div class="stat-value node-val" id="stat-active-node">Unit 1</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Filter & Controls Toolbar -->
+    <div class="toolbar">
+      <div class="filter-group" id="filter-container">
+        <button class="filter-chip active" data-filter="ALL" id="filter-all">All Alerts</button>
+        <button class="filter-chip" data-filter="HUMAN" id="filter-human">👤 Humans</button>
+        <button class="filter-chip" data-filter="DOG" id="filter-dog">🐕 Dogs</button>
+        <button class="filter-chip" data-filter="TIGER" id="filter-tiger">🐅 Tigers</button>
+        <button class="filter-chip" data-filter="BEAR" id="filter-bear">🐻 Bears</button>
+        <button class="filter-chip" data-filter="MULTI" id="filter-multi">👥 Multi</button>
+      </div>
+      <div class="audio-toggle-wrapper">
+        <label class="switch-label" for="sound-toggle">
+          <input type="checkbox" id="sound-toggle" checked>
+          <span class="switch-slider"></span>
+          <span class="switch-text">🔔 Sound Chime</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Alert Cards Feed Grid -->
+    <section class="alert-grid" id="alert-feed-grid">
+      <!-- Dynamic Alert Cards will be injected here -->
+    </section>
+
+    <!-- Empty State -->
+    <div class="empty-state hidden" id="empty-state">
+      <div class="empty-icon">🛡️</div>
+      <h3>No Security Detections Yet</h3>
+      <p>When the ESP32-S3 detects a human, dog, or target, snapshots will instantly stream here and broadcast to FCM.</p>
+      <button class="btn btn-primary" id="btn-empty-simulate">Simulate Test Detection</button>
+    </div>
+  </main>
+
+  <!-- Snapshot Detail Modal -->
+  <div class="modal-backdrop hidden" id="image-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <span class="badge" id="modal-badge">HUMAN</span>
+          <h2 id="modal-title">Alert Details</h2>
+        </div>
+        <button class="btn-close" id="btn-modal-close" aria-label="Close Modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-image-container">
+          <img id="modal-img" src="" alt="Snapshot Detail">
+        </div>
+        <div class="modal-meta-grid">
+          <div class="meta-item">
+            <span class="meta-label">Confidence Score</span>
+            <span class="meta-value" id="modal-confidence">94%</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Vision Mode</span>
+            <span class="meta-value" id="modal-vision-mode">☀️ DAY</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Device Node ID</span>
+            <span class="meta-value mono" id="modal-device-id">Unit 1</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Detected Time</span>
+            <span class="meta-value" id="modal-timestamp">--</span>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <a id="btn-download-img" href="" download class="btn btn-secondary">💾 Download Image</a>
+        <button id="btn-delete-alert" class="btn btn-danger">🗑️ Delete Alert</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

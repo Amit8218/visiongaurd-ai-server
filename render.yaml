@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: visionguard-ai-server
+    env: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python firebase_server.py
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false

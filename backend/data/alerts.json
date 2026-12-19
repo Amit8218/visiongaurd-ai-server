@@ -1,0 +1,42 @@
+[
+  {
+    "id": 4,
+    "device_id": "Unit 1",
+    "label": "BEAR",
+    "confidence": 0.47,
+    "vision_mode": "DAY",
+    "snapshot_path": "C:\\Users\\aj985\\OneDrive\\Desktop\\human and dog detection\\backend\\uploads\\snapshots\\snapshot_20261030_143825_5819.jpg",
+    "snapshot_url": "http://192.168.31.31:5000/uploads/snapshots/snapshot_20261030_143825_5819.jpg",
+    "created_at": "2026-10-30T14:38:27.312889Z"
+  },
+  {
+    "id": 3,
+    "device_id": "Unit 1",
+    "label": "HUMAN",
+    "confidence": 0.61,
+    "vision_mode": "DAY",
+    "snapshot_path": "C:\\Users\\aj985\\OneDrive\\Desktop\\human and dog detection\\backend\\uploads\\snapshots\\snapshot_20261030_143756_6852.jpg",
+    "snapshot_url": "http://192.168.31.31:5000/uploads/snapshots/snapshot_20261030_143756_6852.jpg",
+    "created_at": "2026-10-30T14:38:01.437725Z"
+  },
+  {
+    "id": 2,
+    "device_id": "Unit 1",
+    "label": "DOG",
+    "confidence": 0.62,
+    "vision_mode": "NIGHT",
+    "snapshot_path": "C:\\Users\\aj985\\OneDrive\\Desktop\\human and dog detection\\backend\\uploads\\snapshots\\snapshot_20261030_142653_3634.jpg",
+    "snapshot_url": "http://192.168.31.31:5000/uploads/snapshots/snapshot_20261030_142653_3634.jpg",
+    "created_at": "2026-10-30T14:26:55.505019Z"
+  },
+  {
+    "id": 1,
+    "device_id": "Unit 1",
+    "label": "DOG",
+    "confidence": 0.46,
+    "vision_mode": "DAY",
+    "snapshot_path": "C:\\Users\\aj985\\OneDrive\\Desktop\\human and dog detection\\backend\\uploads\\snapshots\\snapshot_20261030_142616_6749.jpg",
+    "snapshot_url": "http://192.168.31.31:5000/uploads/snapshots/snapshot_20261030_142616_6749.jpg",
+    "created_at": "2026-10-30T14:26:18.606595Z"
+  }
+]

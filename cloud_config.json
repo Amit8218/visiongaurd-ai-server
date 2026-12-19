@@ -1,0 +1,15 @@
+{
+  "server": {
+    "host": "0.0.0.0",
+    "port": 5000,
+    "save_local_snapshots": true,
+    "snapshots_dir": "saved_snapshots"
+  },
+  "firebase": {
+    "enabled": true,
+    "service_account_key": "./serviceAccountKey.json",
+    "storage_bucket": "YOUR_PROJECT_ID.appspot.com",
+    "fcm_topic": "security_alerts",
+    "comment": "Download serviceAccountKey.json from Firebase Console -> Project Settings -> Service Accounts"
+  }
+}

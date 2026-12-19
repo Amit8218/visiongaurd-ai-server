@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">VisionGuard AI</string>
+    <string name="subtitle">Edge-AI Multi-Target Security</string>
+    <string name="status_connected">Connected to Live Server Stream</string>
+    <string name="status_connecting">Connecting to Server...</string>
+    <string name="status_disconnected">Server Offline / Disconnected</string>
+    <string name="empty_title">No Alerts Detected Yet</string>
+    <string name="empty_subtitle">When the ESP32-S3 detects a human, dog, tiger, or bear, rich image snapshots will appear here live with instant push notifications.</string>
+    <string name="server_settings">Server Settings</string>
+    <string name="server_url">Backend Server URL</string>
+    <string name="server_url_hint">http://192.168.31.31:5000</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="test_notification">Test Notification</string>
+    <string name="filter_all">All</string>
+    <string name="filter_human">Human</string>
+    <string name="filter_dog">Dog</string>
+    <string name="filter_tiger">Tiger</string>
+    <string name="filter_bear">Bear</string>
+</resources>

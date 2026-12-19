@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark Modern Theme Palette -->
+    <color name="bg_dark">#0F172A</color>
+    <color name="surface_dark">#1E293B</color>
+    <color name="surface_card">#1A2234</color>
+    <color name="surface_variant">#334155</color>
+    <color name="border_subtle">#334155</color>
+
+    <!-- Brand Accents -->
+    <color name="primary">#38BDF8</color>
+    <color name="primary_variant">#0284C7</color>
+    <color name="accent">#6366F1</color>
+
+    <!-- Typography -->
+    <color name="text_primary">#F8FAFC</color>
+    <color name="text_secondary">#94A3B8</color>
+    <color name="text_muted">#64748B</color>
+
+    <!-- Target Classification Colors -->
+    <color name="color_human">#10B981</color>
+    <color name="color_human_bg">#1A10B981</color>
+    <color name="color_dog">#F59E0B</color>
+    <color name="color_dog_bg">#1AF59E0B</color>
+    <color name="color_tiger">#F97316</color>
+    <color name="color_tiger_bg">#1AF97316</color>
+    <color name="color_bear">#8B5CF6</color>
+    <color name="color_bear_bg">#1A8B5CF6</color>
+
+    <!-- Connection Status -->
+    <color name="status_connected">#10B981</color>
+    <color name="status_connecting">#F59E0B</color>
+    <color name="status_disconnected">#EF4444</color>
+</resources>

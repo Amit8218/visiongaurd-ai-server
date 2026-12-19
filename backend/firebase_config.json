@@ -1,0 +1,18 @@
+{
+  "server": {
+    "host": "0.0.0.0",
+    "port": 5000,
+    "universal_url": "",
+    "save_local_backup": true,
+    "local_backup_dir": "uploads/snapshots"
+  },
+  "firebase": {
+    "enabled": true,
+    "project_id": "visionguard-ai-ecb03",
+    "service_account_key": "./serviceAccountKey.json",
+    "storage_bucket": "visionguard-ai-ecb03.firebasestorage.app",
+    "storage_bucket_fallback": "visionguard-ai-ecb03.appspot.com",
+    "fcm_topic": "security_alerts",
+    "firestore_collection": "alerts"
+  }
+}

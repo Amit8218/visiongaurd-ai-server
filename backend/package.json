@@ -1,0 +1,28 @@
+{
+  "name": "esp32s3-ai-vision-backend",
+  "version": "1.0.0",
+  "description": "Production-ready backend for ESP32-S3 Edge-AI snapshot ingestion, SQLite storage, and FCM push notifications",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node test_post.js"
+  },
+  "keywords": [
+    "esp32",
+    "edge-ai",
+    "fcm",
+    "firebase",
+    "object-detection",
+    "human-detection"
+  ],
+  "author": "VisionGuard AI",
+  "license": "MIT",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "firebase-admin": "^13.1.0",
+    "multer": "^1.4.5-lts.1"
+  }
+}
