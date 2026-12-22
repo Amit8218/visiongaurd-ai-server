@@ -16,7 +16,8 @@ import com.security.visionguard.databinding.ItemAlertCardBinding
 import com.security.visionguard.model.AlertItem
 
 class AlertAdapter(
-    private val onItemClick: (AlertItem) -> Unit
+    private val onItemClick: (AlertItem) -> Unit,
+    private val onItemLongClick: ((AlertItem) -> Unit)? = null
 ) : ListAdapter<AlertItem, AlertAdapter.AlertViewHolder>(AlertDiffCallback()) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): AlertViewHolder {
@@ -78,6 +79,15 @@ class AlertAdapter(
 
             itemView.setOnClickListener {
                 onItemClick(item)
+            }
+
+            itemView.setOnLongClickListener {
+                if (onItemLongClick != null) {
+                    onItemLongClick.invoke(item)
+                    true
+                } else {
+                    false
+                }
             }
         }
     }

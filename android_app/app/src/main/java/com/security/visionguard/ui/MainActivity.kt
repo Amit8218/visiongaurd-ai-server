@@ -173,12 +173,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupViews() {
-        adapter = AlertAdapter { alertItem ->
-            val intent = Intent(this, AlertDetailActivity::class.java).apply {
-                putExtra(VisionGuardApp.EXTRA_ALERT_ITEM, alertItem)
+        adapter = AlertAdapter(
+            onItemClick = { alertItem ->
+                val intent = Intent(this, AlertDetailActivity::class.java).apply {
+                    putExtra(VisionGuardApp.EXTRA_ALERT_ITEM, alertItem)
+                }
+                startActivity(intent)
+            },
+            onItemLongClick = { alertItem ->
+                if (prefs.userRole == "admin") {
+                    confirmDeleteSingleAlert(alertItem)
+                }
             }
-            startActivity(intent)
-        }
+        )
 
         binding.rvAlerts.layoutManager = LinearLayoutManager(this)
         binding.rvAlerts.adapter = adapter
@@ -527,7 +534,7 @@ class MainActivity : AppCompatActivity() {
             etServerUrl.setText("http://127.0.0.1:5000")
         }
 
-        AlertDialog.Builder(this)
+        val dialogBuilder = AlertDialog.Builder(this)
             .setView(view)
             .setPositiveButton(R.string.save) { _, _ ->
                 val newUrl = etServerUrl.text?.toString()?.trim() ?: ""
@@ -547,6 +554,51 @@ class MainActivity : AppCompatActivity() {
             }
             .setNeutralButton("Lock / Switch Key") { _, _ ->
                 lockAndRedirectToKeyScreen("App locked. Enter an access key to unlock.")
+            }
+            .setNegativeButton(R.string.cancel, null)
+
+        if (prefs.userRole == "admin") {
+            dialogBuilder.setTitle("Server Settings (Admin)")
+            // Also allow clearing all server alerts from settings via long-press or button
+        }
+        dialogBuilder.show()
+    }
+
+    private fun confirmDeleteSingleAlert(alertItem: AlertItem) {
+        AlertDialog.Builder(this)
+            .setTitle("Delete Alert")
+            .setMessage("Delete ${alertItem.label} alert and snapshot image from server?\n\nTip: You can also clear ALL alerts from the server.")
+            .setPositiveButton("Delete This") { _, _ ->
+                lifecycleScope.launch(Dispatchers.IO) {
+                    try {
+                        ApiClient.getApiService(this@MainActivity).deleteAlert(alertItem.id)
+                        withContext(Dispatchers.Main) {
+                            allAlerts.removeAll { it.id == alertItem.id }
+                            applyFilter()
+                            Toast.makeText(this@MainActivity, "Alert deleted from server.", Toast.LENGTH_SHORT).show()
+                        }
+                    } catch (e: Exception) {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(this@MainActivity, "Delete failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+            .setNeutralButton("Clear All Alerts") { _, _ ->
+                lifecycleScope.launch(Dispatchers.IO) {
+                    try {
+                        ApiClient.getApiService(this@MainActivity).clearAllAlerts(true)
+                        withContext(Dispatchers.Main) {
+                            allAlerts.clear()
+                            applyFilter()
+                            Toast.makeText(this@MainActivity, "All server alerts cleared.", Toast.LENGTH_SHORT).show()
+                        }
+                    } catch (e: Exception) {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(this@MainActivity, "Clear failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
             }
             .setNegativeButton(R.string.cancel, null)
             .show()

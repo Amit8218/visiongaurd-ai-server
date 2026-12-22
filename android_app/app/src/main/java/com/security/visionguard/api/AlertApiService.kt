@@ -2,6 +2,7 @@ package com.security.visionguard.api
 
 import com.security.visionguard.model.AlertResponse
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Query
@@ -75,4 +76,10 @@ interface AlertApiService {
 
     @POST("api/v1/device/config")
     suspend fun updateDeviceConfig(@Body body: DeviceConfig): DeviceConfigResponse
+
+    @DELETE("api/v1/alerts")
+    suspend fun deleteAlert(@Query("id") id: Long): Map<String, Any>
+
+    @DELETE("api/v1/alerts")
+    suspend fun clearAllAlerts(@Query("all") all: Boolean = true): Map<String, Any>
 }

@@ -636,13 +636,77 @@ class FirebaseCloudManager:
 
         return self.recent_alerts_cache[:limit]
 
+    def delete_alerts(self, alert_id=None):
+        """
+        Deletes a specific alert (by id) or all alerts from memory cache, local backup, Firestore, and Storage.
+        """
+        deleted_count = 0
+        b_dir = self.config.get("server", {}).get("local_backup_dir", "saved_snapshots")
+
+        if alert_id is not None:
+            remaining = []
+            for item in self.recent_alerts_cache:
+                if str(item.get("id", "")) == str(alert_id):
+                    deleted_count += 1
+                    snap_url = str(item.get("snapshot_url", ""))
+                    fname = os.path.basename(snap_url.split("?")[0]) if snap_url else ""
+                    if fname:
+                        self.snapshot_mem_cache.pop(fname, None)
+                        local_path = os.path.join(b_dir, fname)
+                        if os.path.exists(local_path):
+                            try:
+                                os.remove(local_path)
+                            except Exception:
+                                pass
+                        if self.initialized and self.storage_bucket:
+                            try:
+                                self.storage_bucket.blob(f"snapshots/{fname}").delete()
+                            except Exception:
+                                pass
+                else:
+                    remaining.append(item)
+            self.recent_alerts_cache = remaining
+
+            if self.initialized and self.firestore_db:
+                try:
+                    for doc in self.firestore_db.collection(self.collection_name).where("id", "==", alert_id).stream():
+                        doc.reference.delete()
+                except Exception as e:
+                    print(f"[FIRESTORE DELETE ERROR] {e}")
+        else:
+            deleted_count = len(self.recent_alerts_cache)
+            self.recent_alerts_cache.clear()
+            self.snapshot_mem_cache.clear()
+            if os.path.isdir(b_dir):
+                for fname in os.listdir(b_dir):
+                    if fname.lower().endswith((".jpg", ".jpeg", ".png")):
+                        try:
+                            os.remove(os.path.join(b_dir, fname))
+                        except Exception:
+                            pass
+            if self.initialized and self.firestore_db:
+                try:
+                    for doc in self.firestore_db.collection(self.collection_name).stream():
+                        doc.reference.delete()
+                        deleted_count += 1
+                except Exception as e:
+                    print(f"[FIRESTORE CLEAR ERROR] {e}")
+            if self.initialized and self.storage_bucket:
+                try:
+                    for blob in self.storage_bucket.list_blobs(prefix="snapshots/"):
+                        blob.delete()
+                except Exception as e:
+                    print(f"[STORAGE CLEAR ERROR] {e}")
+
+        return deleted_count
+
 # ==============================================================================
 # HTTP INGESTION SERVER (Receives from ESP32-S3)
 # ==============================================================================
 class FirebaseEdgeAIHandler(http.server.BaseHTTPRequestHandler):
     def send_cors_headers(self):
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Access-Key, Bypass-Tunnel-Reminder")
 
     def _send_json(self, status_code, payload):
@@ -662,6 +726,39 @@ class FirebaseEdgeAIHandler(http.server.BaseHTTPRequestHandler):
     def do_OPTIONS(self):
         self.send_response(200)
         self.send_cors_headers()
+        self.end_headers()
+
+    def do_DELETE(self):
+        if self.path.startswith("/api/v1/alerts"):
+            if self.server.firebase.access_enabled:
+                key = self._extract_access_key()
+                valid, info = self.server.firebase.is_key_valid(key)
+                if not valid:
+                    self._send_json(401, {"success": False, "error": "Unauthorized: invalid or missing access key"})
+                    return
+                if str((info or {}).get("role", "user")).lower() != "admin":
+                    self._send_json(403, {"success": False, "error": "Forbidden: admin access key required"})
+                    return
+
+            qs = parse_qs(urlparse(self.path).query)
+            id_str = (qs.get("id", [""])[0] or "").strip()
+            clear_all = (qs.get("all", [""])[0] or "").strip().lower() == "true"
+
+            if clear_all:
+                count = self.server.firebase.delete_alerts(alert_id=None)
+                self._send_json(200, {"success": True, "deleted": count, "mode": "all"})
+            elif id_str:
+                try:
+                    alert_id = int(id_str)
+                except ValueError:
+                    alert_id = id_str
+                count = self.server.firebase.delete_alerts(alert_id=alert_id)
+                self._send_json(200, {"success": True, "deleted": count, "id": id_str})
+            else:
+                self._send_json(400, {"success": False, "error": "Provide ?id=<alert_id> or ?all=true"})
+            return
+
+        self.send_response(404)
         self.end_headers()
 
     def do_GET(self):
