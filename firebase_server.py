@@ -636,12 +636,12 @@ class FirebaseCloudManager:
 
         return self.recent_alerts_cache[:limit]
 
-    def delete_alerts(self, alert_id=None):
+    def delete_alerts(self, alert_id=None, backup_dir="saved_snapshots"):
         """
         Deletes a specific alert (by id) or all alerts from memory cache, local backup, Firestore, and Storage.
         """
         deleted_count = 0
-        b_dir = self.config.get("server", {}).get("local_backup_dir", "saved_snapshots")
+        b_dir = backup_dir or "saved_snapshots"
 
         if alert_id is not None:
             remaining = []
@@ -744,18 +744,22 @@ class FirebaseEdgeAIHandler(http.server.BaseHTTPRequestHandler):
             id_str = (qs.get("id", [""])[0] or "").strip()
             clear_all = (qs.get("all", [""])[0] or "").strip().lower() == "true"
 
-            if clear_all:
-                count = self.server.firebase.delete_alerts(alert_id=None)
-                self._send_json(200, {"success": True, "deleted": count, "mode": "all"})
-            elif id_str:
-                try:
-                    alert_id = int(id_str)
-                except ValueError:
-                    alert_id = id_str
-                count = self.server.firebase.delete_alerts(alert_id=alert_id)
-                self._send_json(200, {"success": True, "deleted": count, "id": id_str})
-            else:
-                self._send_json(400, {"success": False, "error": "Provide ?id=<alert_id> or ?all=true"})
+            try:
+                b_dir = self.server.config.get("server", {}).get("local_backup_dir", "saved_snapshots")
+                if clear_all:
+                    count = self.server.firebase.delete_alerts(alert_id=None, backup_dir=b_dir)
+                    self._send_json(200, {"success": True, "deleted": count, "mode": "all"})
+                elif id_str:
+                    try:
+                        alert_id = int(id_str)
+                    except ValueError:
+                        alert_id = id_str
+                    count = self.server.firebase.delete_alerts(alert_id=alert_id, backup_dir=b_dir)
+                    self._send_json(200, {"success": True, "deleted": count, "id": id_str})
+                else:
+                    self._send_json(400, {"success": False, "error": "Provide ?id=<alert_id> or ?all=true"})
+            except Exception as e:
+                self._send_json(500, {"success": False, "error": str(e)})
             return
 
         self.send_response(404)
