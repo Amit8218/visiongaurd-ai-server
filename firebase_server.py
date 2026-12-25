@@ -732,11 +732,11 @@ class FirebaseEdgeAIHandler(http.server.BaseHTTPRequestHandler):
         if self.path.startswith("/api/v1/alerts"):
             if self.server.firebase.access_enabled:
                 key = self._extract_access_key()
-                valid, info = self.server.firebase.is_key_valid(key)
+                valid, _, role = self.server.firebase.get_key_info(key)
                 if not valid:
                     self._send_json(401, {"success": False, "error": "Unauthorized: invalid or missing access key"})
                     return
-                if str((info or {}).get("role", "user")).lower() != "admin":
+                if str(role or "user").lower() != "admin":
                     self._send_json(403, {"success": False, "error": "Forbidden: admin access key required"})
                     return
 

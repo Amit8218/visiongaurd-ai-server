@@ -571,7 +571,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("Delete This") { _, _ ->
                 lifecycleScope.launch(Dispatchers.IO) {
                     try {
-                        ApiClient.getApiService(this@MainActivity).deleteAlert(alertItem.id)
+                        ApiClient.getService(this@MainActivity).deleteAlert(alertItem.id)
                         withContext(Dispatchers.Main) {
                             allAlerts.removeAll { it.id == alertItem.id }
                             applyFilter()
@@ -587,7 +587,7 @@ class MainActivity : AppCompatActivity() {
             .setNeutralButton("Clear All Alerts") { _, _ ->
                 lifecycleScope.launch(Dispatchers.IO) {
                     try {
-                        ApiClient.getApiService(this@MainActivity).clearAllAlerts(true)
+                        ApiClient.getService(this@MainActivity).clearAllAlerts(true)
                         withContext(Dispatchers.Main) {
                             allAlerts.clear()
                             applyFilter()
