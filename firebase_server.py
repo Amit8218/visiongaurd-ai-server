@@ -18,6 +18,7 @@ _PYLIBS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pylibs")
 if os.path.isdir(_PYLIBS_DIR) and _PYLIBS_DIR not in sys.path:
     sys.path.insert(0, _PYLIBS_DIR)
 
+import io
 import json
 import time
 import re
@@ -29,6 +30,15 @@ import http.server
 import socketserver
 from urllib.parse import urlparse, parse_qs
 from datetime import datetime
+
+try:
+    import numpy as np
+    import onnxruntime as ort
+    from PIL import Image
+    _CLOUD_AI_DEPS_OK = True
+except Exception as _cloud_imp_err:
+    _CLOUD_AI_DEPS_OK = False
+    _CLOUD_AI_IMP_ERR = str(_cloud_imp_err)
 
 # Windows Console UTF-8 Fix
 if sys.platform.startswith("win"):
@@ -382,7 +392,8 @@ class FirebaseCloudManager:
             "ldr_samples": 50,
             "ldr_threshold": 2000,
             "night_cam_ip": "192.168.4.2",
-            "threshold": 40,
+            "threshold": 50,
+            "scan_mode": "continuous",
             "wifi_ssid": "",
             "wifi_password": "",
             "version": 1,
@@ -457,6 +468,10 @@ class FirebaseCloudManager:
         except Exception:
             threshold = current["threshold"]
 
+        scan_mode = str(updates.get("scan_mode", current.get("scan_mode", "continuous"))).strip().lower()
+        if scan_mode not in ("continuous", "on_demand"):
+            scan_mode = current.get("scan_mode", "continuous")
+
         wifi_ssid = str(updates.get("wifi_ssid", current.get("wifi_ssid", ""))).strip()
         wifi_password = str(updates.get("wifi_password", "")).strip()
         if not wifi_password:
@@ -473,6 +488,7 @@ class FirebaseCloudManager:
             "ldr_threshold": ldr_threshold,
             "night_cam_ip": night_cam_ip,
             "threshold": threshold,
+            "scan_mode": scan_mode,
             "wifi_ssid": wifi_ssid,
             "wifi_password": wifi_password,
             "version": int(current.get("version", 1)) + 1,
@@ -938,6 +954,26 @@ class FirebaseEdgeAIHandler(http.server.BaseHTTPRequestHandler):
             print("----------------------------------------------------------------")
             print(f"🚨 [ESP32 INGESTION] {label} ({(confidence*100):.1f}%) | Node: {device_id} | Mode: {vision_mode}")
 
+            # 0. Hybrid Cloud AI Verification (filters out false positives like bottles/chairs/fans)
+            verifier = getattr(self.server, "verifier", None)
+            if verifier is not None and verifier.ready and jpeg_bytes:
+                confirmed, v_label, v_conf, cloud_ms = verifier.verify_jpeg(jpeg_bytes, label)
+                if not confirmed:
+                    print(f"🛡️  [CLOUD-AI] ❌ Rejected false positive (Edge={label} {(confidence*100):.1f}%) in {cloud_ms}ms")
+                    self._send_json(200, {
+                        "success": True,
+                        "verified": False,
+                        "dropped_reason": "cloud_ai_rejected_false_positive",
+                        "cloud_ms": cloud_ms,
+                    })
+                    return
+                print(f"🛡️  [CLOUD-AI] ✅ Confirmed {v_label} ({(v_conf*100):.1f}%) in {cloud_ms}ms (Edge={label})")
+                label = v_label
+                confidence = v_conf
+                metadata_dict["label"] = v_label
+                metadata_dict["confidence"] = round(v_conf, 4)
+                metadata_dict["verified_by"] = "cloud_yolov8n"
+
             # Optional local disk backup
             if self.server.config.get("server", {}).get("save_local_backup", True) and jpeg_bytes:
                 b_dir = self.server.config.get("server", {}).get("local_backup_dir", "saved_snapshots")
@@ -1063,6 +1099,89 @@ def start_udp_discovery_responder(http_port=5000, udp_port=5001):
     return t
 
 
+class CloudVisionVerifier:
+    """Lightweight YOLOv8n ONNX verifier for Render (fits inside 512 MB RAM)."""
+
+    TARGET_CLASSES = {
+        0: ("HUMAN", 0.35),
+        16: ("DOG", 0.32),
+        21: ("BEAR", 0.32),
+        15: ("LEOPARD", 0.32),  # Feline fallback (refined with Edge TIGER/LEOPARD)
+    }
+
+    def __init__(self, model_path="yolov8n.onnx", img_size=416):
+        self.model_path = model_path
+        self.img_size = img_size
+        self.session = None
+        self.input_name = None
+        self.ready = False
+        self._lock = threading.Lock()
+
+        if not _CLOUD_AI_DEPS_OK:
+            print(f"[CLOUD-AI] Disabled (missing deps: {_CLOUD_AI_IMP_ERR})")
+            return
+        if not os.path.exists(model_path):
+            print(f"[CLOUD-AI] Disabled (model not found: {model_path})")
+            return
+
+        try:
+            opts = ort.SessionOptions()
+            opts.intra_op_num_threads = 2
+            opts.inter_op_num_threads = 1
+            self.session = ort.InferenceSession(
+                model_path, sess_options=opts, providers=["CPUExecutionProvider"]
+            )
+            self.input_name = self.session.get_inputs()[0].name
+            self.ready = True
+            print(f"🧠 [CLOUD-AI] Loaded {model_path} ({img_size}x{img_size} ONNX) successfully!")
+        except Exception as e:
+            print(f"[CLOUD-AI] Failed to load {model_path}: {e}")
+
+    def verify_jpeg(self, jpeg_bytes, edge_label="HUMAN"):
+        if not self.ready or not jpeg_bytes:
+            return True, edge_label, 0.90, 0
+
+        t0 = time.time()
+        try:
+            img = Image.open(io.BytesIO(jpeg_bytes)).convert("RGB")
+            iw, ih = img.size
+            scale = min(self.img_size / iw, self.img_size / ih)
+            nw, nh = max(1, int(round(iw * scale))), max(1, int(round(ih * scale)))
+            resized = img.resize((nw, nh), Image.BILINEAR)
+
+            canvas = Image.new("RGB", (self.img_size, self.img_size), (114, 114, 114))
+            canvas.paste(resized, ((self.img_size - nw) // 2, (self.img_size - nh) // 2))
+
+            arr = np.asarray(canvas, dtype=np.float32) / 255.0
+            blob = np.transpose(arr, (2, 0, 1))[None, ...]  # (1, 3, H, W)
+
+            with self._lock:
+                out = self.session.run(None, {self.input_name: blob})[0]
+
+            preds = out[0]  # (84, N)
+            cls_scores = preds[4:, :]  # (80, N)
+
+            best_label = "NONE"
+            best_conf = 0.0
+            for cid, (mapped_lbl, min_th) in self.TARGET_CLASSES.items():
+                max_c = float(np.max(cls_scores[cid]))
+                if max_c >= min_th and max_c > best_conf:
+                    best_conf = max_c
+                    if cid == 15 and edge_label in ("TIGER", "LEOPARD"):
+                        best_label = edge_label
+                    else:
+                        best_label = mapped_lbl
+
+            ms = int((time.time() - t0) * 1000)
+            if best_label != "NONE":
+                return True, best_label, best_conf, ms
+            return False, "NONE", 0.0, ms
+        except Exception as e:
+            ms = int((time.time() - t0) * 1000)
+            print(f"[CLOUD-AI] Inference error (falling back to edge): {e}")
+            return True, edge_label, 0.90, ms
+
+
 def main():
     parser = argparse.ArgumentParser(description="VisionGuard AI Firebase Cloud Server")
     parser.add_argument("--config", type=str, default=CONFIG_FILE, help="Path to config file")
@@ -1098,10 +1217,14 @@ def main():
     print(f"🔔 FCM Topic:           '{fb_manager.fcm_topic}'")
     print("================================================================")
 
+    model_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "yolov8n.onnx")
+    verifier = CloudVisionVerifier(model_path=model_path, img_size=416)
+
     socketserver.TCPServer.allow_reuse_address = True
     server = socketserver.ThreadingTCPServer((host, port), FirebaseEdgeAIHandler)
     server.config = config
     server.firebase = fb_manager
+    server.verifier = verifier
     if env_port <= 0:
         start_udp_discovery_responder(http_port=port, udp_port=5001)
 
