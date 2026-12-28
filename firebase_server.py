@@ -29,7 +29,9 @@ import argparse
 import http.server
 import socketserver
 from urllib.parse import urlparse, parse_qs
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+
+IST = timezone(timedelta(hours=5, minutes=30))
 
 try:
     import numpy as np
@@ -199,7 +201,7 @@ class FirebaseCloudManager:
         raw_dev = metadata.get("device_id", "Unit 1")
         dev_id = "Unit 1" if (not raw_dev or "esp32" in str(raw_dev).lower()) else raw_dev
         numeric_id = int(time.time() * 1000)
-        created_iso = datetime.utcnow().isoformat() + "Z"
+        created_ist = datetime.now(IST).strftime("%Y-%m-%d %H:%M:%S IST")
 
         clean_record = {
             "id": numeric_id,
@@ -209,7 +211,7 @@ class FirebaseCloudManager:
             "confidence": float(metadata.get("confidence", 0.90)),
             "vision_mode": metadata.get("vision_mode", "DAY").upper(),
             "snapshot_url": snapshot_url,
-            "created_at": created_iso,
+            "created_at": created_ist,
         }
         self.recent_alerts_cache.insert(0, clean_record)
         self.recent_alerts_cache = self.recent_alerts_cache[:50]
@@ -426,9 +428,9 @@ class FirebaseCloudManager:
 
         merged = self._default_device_config(dev_id)
         merged.update(cfg)
-        # Attach current server local time so ESP32 can run Time-Based switching without internet NTP
-        now_local = datetime.now()
-        merged["server_time_hhmm"] = now_local.strftime("%H:%M")
+        # Attach current Indian Standard Time (IST) so ESP32 can run Time-Based switching without internet NTP
+        now_ist = datetime.now(IST)
+        merged["server_time_hhmm"] = now_ist.strftime("%H:%M")
         merged["server_epoch"] = int(time.time())
         return merged
 
@@ -518,8 +520,8 @@ class FirebaseCloudManager:
             except Exception as e:
                 print(f"[DEVICE-CONFIG] Firestore save error: {e}")
 
-        now_local = datetime.now()
-        new_cfg["server_time_hhmm"] = now_local.strftime("%H:%M")
+        now_ist = datetime.now(IST)
+        new_cfg["server_time_hhmm"] = now_ist.strftime("%H:%M")
         new_cfg["server_epoch"] = int(time.time())
         return new_cfg
 
@@ -544,7 +546,7 @@ class FirebaseCloudManager:
             "device_id": device_id,
             "vision_mode": vision_mode,
             "snapshot_url": snapshot_url,
-            "timestamp": datetime.utcnow().isoformat() + "Z"
+            "timestamp": datetime.now(IST).strftime("%Y-%m-%d %H:%M:%S IST")
         }
 
         if self.access_enabled:
@@ -791,7 +793,7 @@ class FirebaseEdgeAIHandler(http.server.BaseHTTPRequestHandler):
                 "access_control_enabled": self.server.firebase.access_enabled,
                 "storage_bucket": self.server.firebase.bucket_name,
                 "fcm_topic": self.server.firebase.fcm_topic,
-                "timestamp": datetime.utcnow().isoformat() + "Z"
+                "timestamp": datetime.now(IST).strftime("%Y-%m-%d %H:%M:%S IST")
             }
             self._send_json(200, status)
             return
@@ -947,7 +949,7 @@ class FirebaseEdgeAIHandler(http.server.BaseHTTPRequestHandler):
             metadata_dict["device_id"] = device_id
             vision_mode = str(metadata_dict.get("vision_mode", "DAY")).upper()
 
-            timestamp_str = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+            timestamp_str = datetime.now(IST).strftime("%Y%m%d_%H%M%S")
             alert_id = f"alert_{timestamp_str}_{int(time.time()*1000)%10000}"
             filename = f"{alert_id}.jpg"
 
