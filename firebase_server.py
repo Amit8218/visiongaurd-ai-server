@@ -957,14 +957,18 @@ class FirebaseEdgeAIHandler(http.server.BaseHTTPRequestHandler):
             print(f"🚨 [ESP32 INGESTION] {label} ({(confidence*100):.1f}%) | Node: {device_id} | Mode: {vision_mode}")
 
             # 0. Hybrid Cloud AI Verification (filters out false positives like bottles/chairs/fans)
+            cloud_ms_val = 0
             verifier = getattr(self.server, "verifier", None)
             if verifier is not None and verifier.ready and jpeg_bytes:
                 confirmed, v_label, v_conf, cloud_ms = verifier.verify_jpeg(jpeg_bytes, label)
+                cloud_ms_val = cloud_ms
                 if not confirmed:
                     print(f"🛡️  [CLOUD-AI] ❌ Rejected false positive (Edge={label} {(confidence*100):.1f}%) in {cloud_ms}ms")
                     self._send_json(200, {
                         "success": True,
                         "verified": False,
+                        "label": "NONE",
+                        "confidence": 0.0,
                         "dropped_reason": "cloud_ai_rejected_false_positive",
                         "cloud_ms": cloud_ms,
                     })
@@ -1004,6 +1008,10 @@ class FirebaseEdgeAIHandler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             resp = {
                 "success": True,
+                "verified": True,
+                "label": label,
+                "confidence": round(confidence, 4),
+                "cloud_ms": cloud_ms_val,
                 "alert_id": alert_id,
                 "snapshot_url": snapshot_url,
                 "firestore_doc": doc_id,
@@ -1223,7 +1231,10 @@ def main():
     print(f"🔔 FCM Topic:           '{fb_manager.fcm_topic}'")
     print("================================================================")
 
-    model_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "yolov8n.onnx")
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    model_path = os.path.join(base_dir, "yolov8s.onnx")
+    if not os.path.exists(model_path):
+        model_path = os.path.join(base_dir, "yolov8n.onnx")
     verifier = CloudVisionVerifier(model_path=model_path, img_size=416)
 
     socketserver.TCPServer.allow_reuse_address = True
