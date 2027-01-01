@@ -1105,10 +1105,10 @@ class CloudVisionVerifier:
     """Lightweight YOLOv8n ONNX verifier for Render (fits inside 512 MB RAM)."""
 
     TARGET_CLASSES = {
-        0: ("HUMAN", 0.35),
-        16: ("DOG", 0.32),
-        21: ("BEAR", 0.32),
-        15: ("LEOPARD", 0.32),  # Feline fallback (refined with Edge TIGER/LEOPARD)
+        0: ("HUMAN", 0.50),
+        16: ("DOG", 0.45),
+        21: ("BEAR", 0.45),
+        15: ("LEOPARD", 0.45),  # Feline fallback (refined with Edge TIGER/LEOPARD)
     }
 
     def __init__(self, model_path="yolov8n.onnx", img_size=416):
@@ -1161,12 +1161,16 @@ class CloudVisionVerifier:
                 out = self.session.run(None, {self.input_name: blob})[0]
 
             preds = out[0]  # (84, N)
+            box_w = preds[2, :]
+            box_h = preds[3, :]
+            valid_box = (box_w >= 20.0) & (box_h >= 20.0)
             cls_scores = preds[4:, :]  # (80, N)
 
             best_label = "NONE"
             best_conf = 0.0
             for cid, (mapped_lbl, min_th) in self.TARGET_CLASSES.items():
-                max_c = float(np.max(cls_scores[cid]))
+                scores = np.where(valid_box, cls_scores[cid], 0.0)
+                max_c = float(np.max(scores))
                 if max_c >= min_th and max_c > best_conf:
                     best_conf = max_c
                     if cid == 15 and edge_label in ("TIGER", "LEOPARD"):
